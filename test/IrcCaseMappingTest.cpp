@@ -103,3 +103,30 @@ TEST(IrcCaseMapping, isValidChannelName)
 	CHECK_FALSE(IrcCaseMapping::isValidChannelName("#a,b"));
 	CHECK_FALSE(IrcCaseMapping::isValidChannelName("#a:b"));
 }
+
+/**
+ * RFC 2812 2.3.1
+ *
+ * key = 1*23( %x01-05 / %x07-08 / %x0C / %x0E-1F / %x21-7F )
+ *       ; any 7-bit US_ASCII character,
+ *       ; except NUL, CR, LF, FF, h/v TABs, and " "
+ */
+
+TEST(IrcCaseMapping, isValidKey)
+{
+	CHECK_TRUE(IrcCaseMapping::isValidKey("a"));
+	CHECK_TRUE(IrcCaseMapping::isValidKey("secret"));
+	CHECK_TRUE(IrcCaseMapping::isValidKey("k1!@#"));
+	CHECK_TRUE(IrcCaseMapping::isValidKey(std::string(23, 'k')));
+
+	CHECK_FALSE(IrcCaseMapping::isValidKey(""));
+	CHECK_FALSE(IrcCaseMapping::isValidKey(std::string(24, 'k')));
+	CHECK_FALSE(IrcCaseMapping::isValidKey("a b"));
+	CHECK_FALSE(IrcCaseMapping::isValidKey("a\tb"));
+	CHECK_FALSE(IrcCaseMapping::isValidKey("a\vb"));
+	CHECK_FALSE(IrcCaseMapping::isValidKey("a\fb"));
+	CHECK_FALSE(IrcCaseMapping::isValidKey("a\nb"));
+	CHECK_FALSE(IrcCaseMapping::isValidKey("a\rb"));
+	CHECK_FALSE(IrcCaseMapping::isValidKey(std::string("a") + '\0' + 'b'));
+	CHECK_FALSE(IrcCaseMapping::isValidKey(std::string("a") + static_cast<char>(0x80)));
+}

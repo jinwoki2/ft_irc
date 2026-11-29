@@ -48,7 +48,7 @@ bool	IrcCaseMapping::equals(const std::string& a, const std::string& b)
 //	isValidNickname
 /* ------------------------------------------------------------------------- */
 
-static bool	isValidLength(const std::string& nick)
+static bool	isValidNicknameLength(const std::string& nick)
 {
 	return (!nick.empty() && !(nick.size() > 9));
 }
@@ -73,12 +73,12 @@ static bool	isHyphen(char c)
 	return (c == '-');
 }
 
-static bool	isValidFirstChar(const std::string& nick)
+static bool	isValidNicknameFirstChar(const std::string& nick)
 {
 	return (isLetter(nick[0]) || isSpecial(nick[0]));
 }
 
-static bool	isValidSetOfAscii(const std::string& nick)
+static bool	isValidSetOfNicknameChars(const std::string& nick)
 {
 	for (std::string::const_iterator it = nick.begin(); it != nick.end(); ++it) {
 		if (!(isLetter(*it) || isDigit(*it) || isSpecial(*it) || isHyphen(*it)))
@@ -89,9 +89,9 @@ static bool	isValidSetOfAscii(const std::string& nick)
 
 bool	IrcCaseMapping::isValidNickname(const std::string& nick)
 {
-	return (isValidLength(nick) &&
-			isValidFirstChar(nick) &&
-			isValidSetOfAscii(nick));
+	return (isValidNicknameLength(nick) &&
+			isValidNicknameFirstChar(nick) &&
+			isValidSetOfNicknameChars(nick));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -108,7 +108,7 @@ static bool	isValidChannelNamePrefix(const char& c)
 	return (c == '#' || c == '&');
 }
 
-static bool	isValidSetOfChannelNameChar(const std::string& channelName)
+static bool	isValidSetOfChannelNameChars(const std::string& channelName)
 {
 	std::string setOfInvalidChar("\0\x07\n\r ,:", 7);
 
@@ -123,5 +123,41 @@ bool	IrcCaseMapping::isValidChannelName(const std::string& channelName)
 {
 	return (isValidChannelNameLength(channelName) &&
 			isValidChannelNamePrefix(channelName[0]) &&
-			isValidSetOfChannelNameChar(channelName));
+			isValidSetOfChannelNameChars(channelName));
+}
+
+/* ------------------------------------------------------------------------- */
+//	isValidKey
+/* ------------------------------------------------------------------------- */
+
+static bool	isValidKeyLength(const std::string& key)
+{
+	return (1 <= key.size() && key.size() <= 23);
+}
+
+static bool	isValidKeyChar(char c)
+{
+	unsigned char	uc = static_cast<unsigned char>(c);
+
+	if (uc > 0x7F)
+		return (false);
+	if (uc == '\0' || uc == 0x06 || uc == '\t' || uc == '\n'
+		|| uc == '\v' || uc == '\f' || uc == '\r' || uc == ' ')
+		return (false);
+	return (true);
+}
+
+static bool	isValidSetOfKeyChars(const std::string& key)
+{
+	for (std::string::const_iterator it = key.begin(); it != key.end(); ++it) {
+		if (!isValidKeyChar(*it))
+			return (false);
+	}
+	return (true);
+}
+
+bool	IrcCaseMapping::isValidKey(const std::string& key)
+{
+	return (isValidKeyLength(key) && 
+			isValidSetOfKeyChars(key));
 }
