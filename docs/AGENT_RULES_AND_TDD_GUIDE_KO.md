@@ -15,11 +15,16 @@
 * 티켓을 코칭·계획·구현할 때는 항상 `docs/ARCHITECTURE_AND_SPRINT.md`를 따르고 `tdd-embedded-cpp` 스킬을 활성화한다.
 * 파일을 수정하기 전에 항상 사용자의 작업 모드를 확인한다:
   * **코치 모드(Coach Mode)**: 한 단계씩 안내하며, 사용자가 명시적으로 요청하기 전에는 코드나 테스트를 대신 수정하지 않는다.
-  * **공동 구현 모드(Co-Implementation Mode)**: 먼저 ZOMBIES Test List를 제시하고 사용자 승인을 기다린 뒤, 3.7 Test-Driven Developer State Machine(Red → Green → Refactor)을 따라 구현하고 `make -C test run`으로 검증한다.
+  * **공동 구현 모드(Co-Implementation Mode)**: 먼저 함수 단위의 ZOMBIES Test List를 제시하고, 이후에는 철저히 사용자 페이스로 진행한다. 한 번에 여러 테스트나 파일을 몰아서 생성하지 않고, **사용자가 명시적으로 요청한 딱 한 단계(함수 1개당 Red → Green → Refactor 1사이클)**만 작성해 `make -C test run`으로 검증한다.
 
 ### C++98 및 경계 제약사항
 * `-Wall -Wextra -Werror -std=c++98`을 엄격히 준수한다 (경고 0개, CppUTest 기준 메모리 누수 0개).
 * B파트(`IrcProtocol`, 도메인, 커맨드)는 OS 헤더(`<sys/socket.h>`, `<poll.h>`, `<unistd.h>`, `<fcntl.h>`)와 직접적인 `std::time()` 호출로부터 완전히 격리하고, 반드시 `ISender`와 `IClock`을 경유한다.
+* 클래스 수명주기 및 소유권 정책 (C++98):
+  * **자원 소유 클래스** (힙 포인터, OS 핸들): **RAII**(소멸자에서 해제)를 강제하고, 구현하지 않은 `private` 복사 생성자와 복사 대입 연산자로 복사를 금지한다.
+  * **값 / 도메인 클래스** (STL·값 멤버만 보유): **Rule of Zero**를 기본으로 한다 (명시적 **OCF**를 사용하는 경우 복사 생성, 복사 대입, 자기 대입을 테스트로 검증한다).
+  * **순수 인터페이스**: `virtual ~Interface() {}`를 제공한다.
+  * 기본 타입 멤버(`int`, `bool`, `std::size_t`, `std::time_t`, 원시 포인터)는 항상 생성자의 멤버 초기화 리스트에서 초기화한다.
 * 네이밍 컨벤션:
   * 클래스명 / 파일명: `UpperCamelCase`
   * 메서드 / 함수 / 지역변수: `lowerCamelCase`
@@ -38,17 +43,20 @@
 ### 운영 모드 (Operating Mode)
 사용자가 **코치 모드**를 원하는지 **공동 구현 모드**를 원하는지 확인한다:
 * **코치 모드** (사용자가 코드/테스트 직접 작성): 한 번에 작은 한 단계씩 안내한다 (Test List → Red → Green → Refactor). 명시적 요청 전에는 코드나 테스트를 작성·수정하지 않는다.
-* **공동 구현 모드** (사용자가 코드 작성을 위임): 먼저 ZOMBIES Test List를 제안해 사용자 확인을 받은 뒤, Red → Green → Refactor를 깔끔하게 수행한다.
+* **공동 구현 모드** (사용자가 코드 작성을 위임): 먼저 함수 단위 ZOMBIES Test List를 제안한 뒤, **각 단계마다** 사용자의 명시적 요청을 기다려 한 번에 작은 테스트 또는 구현 1단계(함수 1개씩)만 작성한다. 명시적 요청 없이 여러 테스트나 프로덕션 파일을 한 턴에 몰아서 생성하지 않는다.
 
 ### 단계별 워크플로우 (Step-by-Step Workflow)
 
 #### 1. Test List 계획 (ZOMBIES)
-단위 기능이나 티켓의 코드를 작성하기 전에 ZOMBIES 순서로 테스트 케이스를 정리한다:
+테스트 파일을 최상위 `Z`/`O`/`M`/`B`/`I`/`E` 섹션으로 나누지 않고 **함수 또는 기능 단위**로 구성한다. 한 번에 **함수 1개씩**(예: `getCommand()`나 `paramCount()` 전에 `getPrefix()`만 단독으로) 테스트하며, 각 함수/기능 내부 체크리스트로 ZOMBIES를 적용한다:
+
+> **공식 레퍼런스**: `include/IrcCaseMapping.hpp`, `src/IrcCaseMapping.cpp`, `test/IrcCaseMappingTest.cpp`의 스타일을 따른다 (함수 1개당 1테스트 사이클, 비직관적 규칙 위 RFC/ABNF 주석, 각 함수 테스트 내 ZOMBIES 커버리지, `.cpp` 내 선언적 `static` 헬퍼 구성).
 * **Z (Zero)**: 빈 입력, 0개 항목, 초기 상태
 * **O (One)**: 가장 단순한 유효 단일 케이스
 * **M (Many)**: 다수 항목, 반복 호출, 브로드캐스트
 * **B (Boundaries)**: 정확한 최소/최대 경계값 (길이, 파라미터 개수, 엣지 값)
 * **I (Interface definition)**: 깔끔한 시그니처, `const` 정확성, 전방 선언 확인
+  * 테스트를 작성하기 전에 클래스 성격을 먼저 분류한다: **값 객체**(기본 **Rule of Zero**, 또는 복사/대입/자기대입 테스트를 동반한 명시적 OCF), **자원 소유자**(RAII 소멸자 정리 + 미구현 `private` 복사 생성자/대입 연산자), **순수 인터페이스**(`virtual ~Interface() {}`).
 * **E (Exceptional behavior)**: 잘못된 입력, 금지 바이트(예: `NUL`), 에러 코드
 * **S (Simple scenarios)**: 복합 흐름을 조합하기 전에 가장 단순한 동작부터 키워나감
 
@@ -68,6 +76,10 @@ Green 도달 후 다음을 수행한다:
 * 중복과 불필요한 복사를 제거하고, 내부 헬퍼 함수는 `.cpp` 파일 안의 `static` 함수로 간결하게 유지한다.
 * 유효성 검증 로직은 **선언적 명제 조합(논증형 스타일)**(작은 `static bool` 헬퍼들을 `&&`로 연결)을 선호하되, 단락 평가(short-circuit)가 `str[0]` 같은 인덱스 접근을 보호할 수 있도록 항상 길이/빈 문자열 검사를 맨 앞에 둔다.
 * OS·소켓·시간 경계를 순수 인터페이스(`ISender`, `IClock`, `IProtocol`) 뒤에 격리하고, 도메인/프로토콜 코드에 OS 헤더(`<sys/socket.h>`, `<poll.h>`, `<unistd.h>`, `<fcntl.h>`)가 포함되지 않았는지 확인한다.
+* 사이클/티켓을 닫기 전에 클래스 수명주기 불변식을 점검한다:
+  * **초기화**: 모든 기본 타입 멤버(`int`, `bool`, `std::size_t`, `std::time_t`, 원시 포인터)가 생성자의 멤버 초기화 리스트에서 초기화되었는지 확인한다.
+  * **RAII 및 복사 금지**: `new` 포인터나 OS 자원을 소유한 클래스는 소멸자에서 해제하고(CppUTest 내장 누수 검사로 RAII 검증), 복사 생성자/대입 연산자를 정의 없이 `private`으로 선언했는지 확인한다.
+  * **복사 일관성**: 값 객체는 기본적으로 Rule of Zero를 유지하며, 명시적 OCF를 구현한 경우 모든 필드가 복사되고 복사/대입/자기대입 테스트로 검증되었는지 확인한다.
 * `make -C test run`을 다시 실행해 경고 0개, CppUTest 메모리 누수 0개로 전체 테스트 통과를 확인한다.
   *(만약 `CPPUTEST_HOME`이 에이전트 샌드박스 외부에 있어 샌드박스 안에서 `-lCppUTest` 링크가 실패한다면, `c++ -Wall -Wextra -Werror -std=c++98 -Iinclude -fsyntax-only <파일>`로 C++98 컴파일을 검증하고 사용자에게 로컬 터미널에서 `make -C test run` 실행을 요청한다.)*
 
