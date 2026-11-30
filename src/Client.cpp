@@ -1,0 +1,85 @@
+#include "Client.hpp"
+
+Client::Client(int fd, const std::string& host)
+	: _fd(fd),
+	  _host(host),
+	  _passAccepted(false),
+	  _hasNick(false),
+	  _hasUser(false),
+	  _capNegotiating(false),
+	  _registered(false)
+{
+}
+
+int	Client::getFd(void) const
+{
+	return (this->_fd);
+}
+
+const std::string&	Client::getHost(void) const
+{
+	return (this->_host);
+}
+
+const std::string&	Client::getNickname(void) const
+{
+	return (this->_nickname);
+}
+
+const std::string&	Client::getUsername(void) const
+{
+	return (this->_username);
+}
+
+const std::string&	Client::getRealname(void) const
+{
+	return (this->_realname);
+}
+
+std::string	Client::getPrefix(void) const
+{
+	return (this->_nickname + "!" + this->_username + "@" + this->_host);
+}
+
+bool	Client::isRegistered(void) const
+{
+	return (this->_registered);
+}
+
+bool	Client::isCapNegotiating(void) const
+{
+	return (this->_capNegotiating);
+}
+
+void	Client::setCapNegotiating(bool active)
+{
+	this->_capNegotiating = active;
+}
+
+void	Client::acceptPassword(void)
+{
+	this->_passAccepted = true;
+}
+
+void	Client::setNickname(const std::string& nick)
+{
+	this->_nickname = nick;
+	this->_hasNick = true;
+}
+
+void	Client::setUserInfo(const std::string& user, const std::string& realname)
+{
+	this->_username = user;
+	this->_realname = realname;
+	this->_hasUser = true;
+}
+
+bool	Client::tryCompleteRegistration(void)
+{
+	if (this->_registered || this->_capNegotiating)
+		return (false);
+	if (!this->_passAccepted || !this->_hasNick || !this->_hasUser)
+		return (false);
+	this->_registered = true;
+	return (true);
+}

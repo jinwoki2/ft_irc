@@ -1,0 +1,40 @@
+#ifndef CLIENT_HPP
+# define CLIENT_HPP
+
+# include <string>
+
+class Client
+{
+private:
+	int			_fd;
+	std::string	_host;
+	std::string	_nickname;
+	std::string	_username;
+	std::string	_realname;
+	bool		_passAccepted;
+	bool		_hasNick;
+	bool		_hasUser;
+	bool		_capNegotiating;
+	bool		_registered;
+
+public:
+	Client(int fd, const std::string& host);
+
+	int					getFd(void) const;
+	const std::string&	getHost(void) const;
+	const std::string&	getNickname(void) const;
+	const std::string&	getUsername(void) const;
+	const std::string&	getRealname(void) const;
+	std::string			getPrefix(void) const;
+
+	bool	isRegistered(void) const;
+	bool	isCapNegotiating(void) const;
+
+	void	setCapNegotiating(bool active);
+	void	acceptPassword(void);
+	void	setNickname(const std::string& nick);
+	void	setUserInfo(const std::string& user, const std::string& realname);
+	bool	tryCompleteRegistration(void);
+};
+
+#endif /* CLIENT_HPP */
