@@ -17,9 +17,9 @@ static bool	isScandinavianUpper(char c)
 static void	convertUpperToLower(char& c)
 {
 	if (c == '~')
-		c = c - ('a' - 'A');
+		c = static_cast<char>(c - ('a' - 'A'));
 	else
-		c = c + ('a' - 'A');
+		c = static_cast<char>(c + ('a' - 'A'));
 }
 
 static std::string	toLower(const std::string& str)

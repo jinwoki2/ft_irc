@@ -15,9 +15,13 @@ OBJDIR		= objs
 TEST_SRCS	= AllTest.cpp \
 			  SmokeTest.cpp \
 			  TestDoublesTest.cpp \
-			  IrcCaseMappingTest.cpp
+			  IrcCaseMappingTest.cpp \
+			  MessageTest.cpp \
+			  MessageParserTest.cpp
 
-PROD_SRCS	= $(PROD_SRCDIR)/IrcCaseMapping.cpp
+PROD_SRCS	= $(PROD_SRCDIR)/IrcCaseMapping.cpp \
+			  $(PROD_SRCDIR)/Message.cpp \
+			  $(PROD_SRCDIR)/MessageParser.cpp
 
 TEST_OBJS	= $(TEST_SRCS:%.cpp=$(OBJDIR)/%.o)
 PROD_OBJS	= $(PROD_SRCS:../src/%.cpp=$(OBJDIR)/src_%.o)

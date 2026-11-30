@@ -15,19 +15,22 @@ description: >-
 Check whether the user wants **Coach Mode** or **Co-Implementation Mode**:
 
 - **Coach Mode** (user writes code/tests): Guide one small step at a time (Test List -> Red -> Green -> Refactor). Do not write or edit code/tests unless explicitly requested.
-- **Co-Implementation Mode** (user delegates writing): Propose the ZOMBIES Test List first, confirm with the user, then execute Red -> Green -> Refactor cleanly.
+- **Co-Implementation Mode** (user delegates writing): Propose the per-function ZOMBIES Test List first, then wait for the user's explicit request for **each** step. Write only one small test or implementation step at a time (one function per cycle) — never batch multiple tests or production files in a single turn unless explicitly asked.
 
 ## Step-by-Step Workflow
 
 ### 1. Plan the Test List (ZOMBIES)
 
-Before writing code for a unit or ticket, organize test cases in ZOMBIES order:
+Organize tests **by function or feature** (not by top-level `Z`/`O`/`M`/`B`/`I`/`E` file sections). Test **one function at a time** (e.g., `getPrefix()` alone before `getCommand()` or `paramCount()`), using ZOMBIES as the checklist inside each function/feature:
+
+> **Canonical Reference**: Follow the style of `include/IrcCaseMapping.hpp`, `src/IrcCaseMapping.cpp`, and `test/IrcCaseMappingTest.cpp` (one function per test cycle, RFC/ABNF comments above non-obvious rules, ZOMBIES coverage inside each function's tests, and declarative `static` helpers in `.cpp`).
 
 - **Z**ero: Empty inputs, zero items, initial state.
 - **O**ne: Simplest valid single case.
 - **M**any: Multiple items, repeated calls, broadcasts.
 - **B**oundaries: Exact min/max limits (lengths, param counts, edge values).
 - **I**nterface definition: Confirm clean signatures, `const` correctness, and forward declarations.
+  - Classify the class upfront before writing tests: **Value object** (default **Rule of Zero**, or explicit OCF with copy/assignment/self-assignment tests), **Resource owner** (RAII destructor cleanup + unimplemented `private` copy ctor/assignment), or **Pure interface** (`virtual ~Interface() {}`).
 - **E**xceptional behavior: Invalid inputs, forbidden bytes (e.g., `NUL`), error codes.
 - **S**imple scenarios: Grow from simplest behavior before combining complex flows.
 
@@ -48,9 +51,13 @@ For logic-bearing units, walk through the explicit failure states instead of jum
 
 After reaching Green:
 
-- Eliminate duplication and unnecessary copies; keep helper functions focused (`static` internal helpers in `.cpp`).
-- Prefer declarative predicate composition for validation logic (small `static bool` helpers combined with `&&`), always placing length/non-empty checks first so short-circuit evaluation guards index access like `str[0]`.
+- Eliminate duplication and unnecessary copies; organize `.cpp` sections in top-to-bottom proof order — group cohesive sub-arguments into named lemma sections (e.g., `// toUpper`, `// isValidCommand`) above the main public function section (e.g., `// MessageParser::parse`) so each section reads from its `static` premises to its conclusion without forward declarations or catch-all `helpers` buckets.
+- Prefer declarative predicate composition for validation logic (small `static bool` helpers combined with `&&`), always placing length/non-empty checks first so short-circuit evaluation guards index access like `str[0]`. When sequential/stateful logic (e.g., cursor-based parsing) does not split cleanly into `&&`-chained functions without forced fragmentation, keep the body direct and express the logical flow in a concise `&&`-style doc comment directly above the function (e.g., `/** stepA && stepB && stepC */`).
 - Keep OS/socket/time boundaries isolated behind pure interfaces (`ISender`, `IClock`, `IProtocol`) and verify domain/protocol code includes no OS headers (`<sys/socket.h>`, `<poll.h>`, `<unistd.h>`, `<fcntl.h>`).
+- Verify class lifecycle invariants before closing a cycle/ticket:
+  - **Initialization**: Every primitive member (`int`, `bool`, `std::size_t`, `std::time_t`, raw pointer) is initialized in the constructor's member initializer list.
+  - **RAII & non-copyable owners**: Classes owning `new` pointers or OS resources release them in the destructor (rely on CppUTest's built-in leak check to verify RAII) and declare copy ctor/assignment `private` without definitions.
+  - **Copy consistency**: Value objects maintain Rule of Zero by default; if explicit OCF is implemented, all fields are copied and verified by copy/assignment/self-assignment tests.
 - Re-run `make -C test run` to confirm all tests pass with zero warnings and zero CppUTest memory leaks.
   *(If `CPPUTEST_HOME` resides outside the agent sandbox so linking `-lCppUTest` fails in sandboxed runs, verify C++98 compilation with `c++ -Wall -Wextra -Werror -std=c++98 -Iinclude -fsyntax-only <file>` and ask the user to run `make -C test run` locally.)*
 
