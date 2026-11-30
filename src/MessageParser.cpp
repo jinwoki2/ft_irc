@@ -2,22 +2,11 @@
 #include "Message.hpp"
 
 /* ------------------------------------------------------------------------- */
-//	parse
+//	  toUpper  
 /* ------------------------------------------------------------------------- */
-
 static bool	isLower(char c)
 {
 	return ('a' <= c && c <= 'z');
-}
-
-static bool	isLetter(char c)
-{
-	return (('A' <= c && c <= 'Z') || isLower(c));
-}
-
-static bool	isDigit(char c)
-{
-	return ('0' <= c && c <= '9');
 }
 
 static void	convertLowerToUpper(char& c)
@@ -34,6 +23,20 @@ static std::string	toUpper(const std::string& str)
 			convertLowerToUpper(*it);
 	}
 	return (res);
+}
+
+/* ------------------------------------------------------------------------- */
+//	  isValidCommand
+/* ------------------------------------------------------------------------- */
+
+static bool	isLetter(char c)
+{
+	return (('A' <= c && c <= 'Z') || isLower(c));
+}
+
+static bool	isDigit(char c)
+{
+	return ('0' <= c && c <= '9');
 }
 
 static bool	isAlphabeticCommand(const std::string& cmd)
@@ -63,6 +66,16 @@ static bool	isValidCommand(const std::string& cmd)
 	return (isAlphabeticCommand(cmd) || isThreeNumericCommand(cmd));
 }
 
+/* ------------------------------------------------------------------------- */
+//	  MessageParser::parse
+/* ------------------------------------------------------------------------- */
+
+static void	skipSpaces(const std::string& line, std::size_t& pos)
+{
+	while (pos < line.size() && line[pos] == ' ')
+		++pos;
+}
+
 static bool	hasForbiddenBytes(const std::string& line)
 {
 	for (std::string::const_iterator it = line.begin(); it != line.end(); ++it) {
@@ -72,65 +85,79 @@ static bool	hasForbiddenBytes(const std::string& line)
 	return (false);
 }
 
-/**
- * clearOutMsgForReuse &&
- * rejectEmptyOrForbiddenBytes &&
- * parseOptionalPrefix &&
- * skipSpaces &&
- * extractAndValidateCommand &&
- * parseParams
- */
-bool	MessageParser::parse(const std::string& line, Message& outMsg) const
+static std::string	extractToken(const std::string& line, std::size_t& pos)
 {
-	outMsg.clear();
-	if (line.empty() || hasForbiddenBytes(line))
-		return (false);
-
-	std::size_t	pos = 0;
-	std::string	prefix;
-	if (line[0] == ':') {
-		std::size_t	spacePos = line.find(' ', 1);
-		if (spacePos == std::string::npos || spacePos == 1)
-			return (false);
-		prefix = line.substr(1, spacePos - 1);
-		pos = spacePos;
-	}
-
-	while (pos < line.size() && line[pos] == ' ')
-		++pos;
-	if (pos == line.size())
-		return (false);
-
 	std::size_t	end = line.find(' ', pos);
+
 	if (end == std::string::npos)
 		end = line.size();
 
-	std::string	command = line.substr(pos, end - pos);
-	if (!isValidCommand(command))
+	std::string	token = line.substr(pos, end - pos);
+	pos = end;
+	return (token);
+}
+
+static bool	parseOptionalPrefix(const std::string& line, std::size_t& pos, std::string& outPrefix)
+{
+	if (line[0] != ':')
+		return (true);
+
+	std::size_t	spacePos = line.find(' ', 1);
+	if (spacePos == std::string::npos || spacePos == 1)
 		return (false);
 
-	outMsg.setPrefix(prefix);
-	outMsg.setCommand(toUpper(command));
+	outPrefix = line.substr(1, spacePos - 1);
+	pos = spacePos;
+	return (true);
+}
 
-	pos = end;
+static bool	parseCommand(const std::string& line, std::size_t& pos, std::string& outCommand)
+{
+	skipSpaces(line, pos);
+	if (pos == line.size())
+		return (false);
+
+	std::string	token = extractToken(line, pos);
+	if (!isValidCommand(token))
+		return (false);
+
+	outCommand = toUpper(token);
+	return (true);
+}
+
+static void	parseParams(const std::string& line, std::size_t& pos, Message& outMsg)
+{
 	while (pos < line.size()) {
-		while (pos < line.size() && line[pos] == ' ')
-			++pos;
+		skipSpaces(line, pos);
 		if (pos == line.size())
-			break ;
+			return ;
 		if (line[pos] == ':') {
 			outMsg.addParam(line.substr(pos + 1));
-			break ;
+			return ;
 		}
 		if (outMsg.paramCount() == 14) {
 			outMsg.addParam(line.substr(pos));
-			break ;
+			return ;
 		}
-		end = line.find(' ', pos);
-		if (end == std::string::npos)
-			end = line.size();
-		outMsg.addParam(line.substr(pos, end - pos));
-		pos = end;
+		outMsg.addParam(extractToken(line, pos));
 	}
+}
+
+bool	MessageParser::parse(const std::string& line, Message& outMsg) const
+{
+	std::size_t	pos = 0;
+	std::string	prefix;
+	std::string	command;
+
+	outMsg.clear();
+	if (line.empty() || hasForbiddenBytes(line))
+		return (false);
+	if (!parseOptionalPrefix(line, pos, prefix) ||
+		!parseCommand(line, pos, command))
+		return (false);
+
+	outMsg.setPrefix(prefix);
+	outMsg.setCommand(command);
+	parseParams(line, pos, outMsg);
 	return (true);
 }
