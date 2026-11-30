@@ -51,8 +51,8 @@ For logic-bearing units, walk through the explicit failure states instead of jum
 
 After reaching Green:
 
-- Eliminate duplication and unnecessary copies; keep helper functions focused (`static` internal helpers in `.cpp`).
-- Prefer declarative predicate composition for validation logic (small `static bool` helpers combined with `&&`), always placing length/non-empty checks first so short-circuit evaluation guards index access like `str[0]`.
+- Eliminate duplication and unnecessary copies; organize `.cpp` sections by public function so `static` premises read top-to-bottom leading into the final function at the bottom (avoid separate generic `helpers` buckets).
+- Prefer declarative predicate composition for validation logic (small `static bool` helpers combined with `&&`), always placing length/non-empty checks first so short-circuit evaluation guards index access like `str[0]`. When sequential/stateful logic (e.g., cursor-based parsing) does not split cleanly into `&&`-chained functions without forced fragmentation, keep the body direct and express the logical flow in a concise `&&`-style doc comment directly above the function (e.g., `/** stepA && stepB && stepC */`).
 - Keep OS/socket/time boundaries isolated behind pure interfaces (`ISender`, `IClock`, `IProtocol`) and verify domain/protocol code includes no OS headers (`<sys/socket.h>`, `<poll.h>`, `<unistd.h>`, `<fcntl.h>`).
 - Verify class lifecycle invariants before closing a cycle/ticket:
   - **Initialization**: Every primitive member (`int`, `bool`, `std::size_t`, `std::time_t`, raw pointer) is initialized in the constructor's member initializer list.
