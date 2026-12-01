@@ -138,3 +138,22 @@ TEST(Client, GetPrefixReturnsNickUserHostFormat)
 	STRCMP_EQUAL("Alice Smith", constClient.getRealname().c_str());
 	STRCMP_EQUAL("alice!aliceuser@127.0.0.1", constClient.getPrefix().c_str());
 }
+
+TEST(Client, EmptyNicknameIsIgnoredAndDoesNotEnableRegistration)
+{
+	Client	client(4, "localhost");
+
+	client.acceptPassword();
+	client.setUserInfo("alice", "Alice");
+	client.setNickname("");
+	CHECK_FALSE(client.tryCompleteRegistration());
+	STRCMP_EQUAL("", client.getNickname().c_str());
+
+	std::string	emptyNick;
+	client.swapNickname(emptyNick);
+	CHECK_FALSE(client.tryCompleteRegistration());
+
+	client.setNickname("alice");
+	client.setNickname("");
+	STRCMP_EQUAL("alice", client.getNickname().c_str());
+}

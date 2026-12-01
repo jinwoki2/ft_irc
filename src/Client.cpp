@@ -63,14 +63,27 @@ void	Client::acceptPassword(void)
 
 void	Client::setNickname(const std::string& nick)
 {
+	if (nick.empty())
+		return ;
 	this->_nickname = nick;
+	this->_hasNick = true;
+}
+
+void	Client::swapNickname(std::string& nick)
+{
+	if (nick.empty())
+		return ;
+	this->_nickname.swap(nick);
 	this->_hasNick = true;
 }
 
 void	Client::setUserInfo(const std::string& user, const std::string& realname)
 {
-	this->_username = user;
-	this->_realname = realname;
+	std::string	newUser(user);
+	std::string	newRealname(realname);
+
+	this->_username.swap(newUser);
+	this->_realname.swap(newRealname);
 	this->_hasUser = true;
 }
 

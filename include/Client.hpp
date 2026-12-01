@@ -33,6 +33,8 @@ public:
 	void	setCapNegotiating(bool active);
 	void	acceptPassword(void);
 	void	setNickname(const std::string& nick);
+	// Nothrow nickname replacement via swap (for strong exception safety).
+	void	swapNickname(std::string& nick);
 	void	setUserInfo(const std::string& user, const std::string& realname);
 	bool	tryCompleteRegistration(void);
 };
