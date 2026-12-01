@@ -23,7 +23,13 @@ Client&	ClientRegistry::create(int fd, const std::string& host)
 		this->remove(fd);
 
 	Client*	client = new Client(fd, host);
-	this->_byFd[fd] = client;
+	try {
+		this->_byFd[fd] = client;
+	}
+	catch (...)	{
+		delete client;
+		throw;
+	}
 	return (*client);
 }
 
@@ -60,13 +66,25 @@ Client*	ClientRegistry::findByNick(const std::string& nick) const
 
 void	ClientRegistry::updateNick(Client& client, const std::string& newNick)
 {
-	const std::string&	oldNick = client.getNickname();
-	if (!oldNick.empty())
-		this->_fdByNormNick.erase(IrcCaseMapping::normalize(oldNick));
+	if (newNick.empty())
+		return ;
 
-	client.setNickname(newNick);
-	if (!newNick.empty())
-		this->_fdByNormNick[IrcCaseMapping::normalize(newNick)] = client.getFd();
+	const std::string&	oldNick = client.getNickname();
+	std::string			oldNorm = oldNick.empty() ? "" : IrcCaseMapping::normalize(oldNick);
+	std::string			newNorm = IrcCaseMapping::normalize(newNick);
+	std::string			nickCopy(newNick);
+
+	std::map<std::string, int>::iterator	oldIt = this->_fdByNormNick.end();
+	if (!oldNorm.empty() && oldNorm != newNorm)
+		oldIt = this->_fdByNormNick.find(oldNorm);
+
+	if (oldNorm != newNorm)
+		this->_fdByNormNick[newNorm] = client.getFd();
+
+	// Nothrow commit: swap and iterator-erase never throw.
+	client.swapNickname(nickCopy);
+	if (oldIt != this->_fdByNormNick.end())
+		this->_fdByNormNick.erase(oldIt);
 }
 
 bool	ClientRegistry::isNickInUse(const std::string& nick) const

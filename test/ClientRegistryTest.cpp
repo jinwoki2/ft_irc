@@ -99,6 +99,18 @@ TEST(ClientRegistry, UpdateNickWithSameNormalizedNickPreservesIndex)
 	CHECK_TRUE(registry.isNickInUse("alice"));
 }
 
+TEST(ClientRegistry, UpdateNickIgnoresEmptyNickname)
+{
+	Client&	client = registry.create(4, "localhost");
+
+	registry.updateNick(client, "Alice");
+	registry.updateNick(client, "");
+
+	STRCMP_EQUAL("Alice", client.getNickname().c_str());
+	POINTERS_EQUAL(&client, registry.findByNick("alice"));
+	CHECK_TRUE(registry.isNickInUse("alice"));
+}
+
 /**
  * OS fd Reuse Safety (ARCHITECTURE_AND_SPRINT.md)
  *
