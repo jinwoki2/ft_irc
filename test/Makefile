@@ -19,13 +19,15 @@ TEST_SRCS	= AllTest.cpp \
 			  MessageTest.cpp \
 			  MessageParserTest.cpp \
 			  ClientTest.cpp \
-			  ClientRegistryTest.cpp
+			  ClientRegistryTest.cpp \
+			  ReplyBuilderTest.cpp
 
 PROD_SRCS	= $(PROD_SRCDIR)/IrcCaseMapping.cpp \
 			  $(PROD_SRCDIR)/Message.cpp \
 			  $(PROD_SRCDIR)/MessageParser.cpp \
 			  $(PROD_SRCDIR)/Client.cpp \
-			  $(PROD_SRCDIR)/ClientRegistry.cpp
+			  $(PROD_SRCDIR)/ClientRegistry.cpp \
+			  $(PROD_SRCDIR)/ReplyBuilder.cpp
 
 TEST_OBJS	= $(TEST_SRCS:%.cpp=$(OBJDIR)/%.o)
 PROD_OBJS	= $(PROD_SRCS:../src/%.cpp=$(OBJDIR)/src_%.o)
