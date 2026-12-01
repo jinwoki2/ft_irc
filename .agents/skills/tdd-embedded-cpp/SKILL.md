@@ -21,7 +21,9 @@ Check whether the user wants **Coach Mode** or **Co-Implementation Mode**:
 
 ### 1. Plan the Test List (ZOMBIES)
 
-Organize tests **by function or feature** (not by top-level `Z`/`O`/`M`/`B`/`I`/`E` file sections). Test **one function at a time** (e.g., `getPrefix()` alone before `getCommand()` or `paramCount()`), using ZOMBIES as the checklist inside each function/feature:
+- **Start with behavior/rules, not data holders**: Begin each ticket's TDD cycle with functions that enforce rules, validation, parsing, or state transitions (e.g., `MessageParser::parse()`, `Client::tryCompleteRegistration()`, `Channel::canJoin()`), rather than passive value-object getters/setters. Add data-class methods only as behavior tests require them.
+
+Organize tests **by function or feature** (not by top-level `Z`/`O`/`M`/`B`/`I`/`E` file sections). Test **one function at a time** (e.g., `parse()` simple command before prefix/trailing/limits), using ZOMBIES as the checklist inside each function/feature:
 
 > **Canonical Reference**: Follow the style of `include/IrcCaseMapping.hpp`, `src/IrcCaseMapping.cpp`, and `test/IrcCaseMappingTest.cpp` (one function per test cycle, RFC/ABNF comments above non-obvious rules, ZOMBIES coverage inside each function's tests, and declarative `static` helpers in `.cpp`).
 

@@ -8,6 +8,7 @@
 
 ## C++98 & Boundary Constraints
 - Strictly conform to `-Wall -Wextra -Werror -std=c++98` (zero warnings, zero leaks under CppUTest).
+- Write OOM-safe C++98 code: never leave raw `new` pointers unowned across operations that can throw (`std::bad_alloc`); clean up partial allocations on failure (e.g., `try/catch` or local RAII guard before inserting into containers, and allocate/commit without leaking on exception).
 - Keep Part B (`IrcProtocol`, domain, commands) completely isolated from OS headers (`<sys/socket.h>`, `<poll.h>`, `<unistd.h>`, `<fcntl.h>`) and direct `std::time()` calls; route through `ISender` and `IClock`.
 - Class lifecycle & ownership policy (C++98):
   - **Resource-owning classes** (heap pointers, OS handles): enforce **RAII** (release in destructor) and disable copy via unimplemented `private` copy constructor and copy assignment operator.
