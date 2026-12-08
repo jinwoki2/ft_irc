@@ -393,7 +393,7 @@ classDiagram
     class CommandContext {
         +ClientRegistry& clients
         +ChannelRegistry& channels
-        +ReplyBuilder& replies
+        +ReplyBuilder& replyBuilder
         +ISender& sender
         +IClock& clock
         +string serverName

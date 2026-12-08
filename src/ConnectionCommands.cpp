@@ -99,7 +99,7 @@ void	NickCommand::execute(CommandContext& ctx, Client& client, const Message& ms
 		ctx.clients.updateNick(client, newNick);
 		ctx.broadcastPeers(
 			client,
-			ctx.replies.buildEvent(oldPrefix, "NICK", noParams, newNick),
+			ctx.replyBuilder.buildEvent(oldPrefix, "NICK", noParams, newNick),
 			true);
 		return ;
 	}
@@ -213,7 +213,7 @@ void	PingCommand::execute(CommandContext& ctx, Client& client, const Message& ms
 	std::vector<std::string>	params(1, ctx.serverName);
 	ctx.sender.send(
 		client.getFd(),
-		ctx.replies.buildEvent(ctx.serverName, "PONG", params, msg.getParam(0)));
+		ctx.replyBuilder.buildEvent(ctx.serverName, "PONG", params, msg.getParam(0)));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -261,11 +261,11 @@ void	QuitCommand::execute(CommandContext& ctx, Client& client, const Message& ms
 		std::vector<std::string>	noParams;
 		ctx.broadcastPeers(
 			client,
-			ctx.replies.buildEvent(client.getPrefix(), "QUIT", noParams, reason),
+			ctx.replyBuilder.buildEvent(client.getPrefix(), "QUIT", noParams, reason),
 			false);
 	}
 
-	ctx.sender.send(fd, ctx.replies.buildError("Closing Link: " + host + " (" + reason + ")"));
+	ctx.sender.send(fd, ctx.replyBuilder.buildError("Closing Link: " + host + " (" + reason + ")"));
 	ctx.sender.close(fd);
 	ctx.clients.remove(fd);
 }

@@ -40,7 +40,7 @@ namespace
 TEST_GROUP(CommandDispatcher)
 {
 	ClientRegistry*		clients;
-	ReplyBuilder*		replies;
+	ReplyBuilder*		replyBuilder;
 	SpySender*			sender;
 	StubClock*			clock;
 	CommandContext*		ctx;
@@ -50,12 +50,11 @@ TEST_GROUP(CommandDispatcher)
 	void	setup()
 	{
 		clients = new ClientRegistry();
-		replies = new ReplyBuilder("irc.ft.42");
+		replyBuilder = new ReplyBuilder("irc.ft.42");
 		sender = new SpySender();
 		clock = new StubClock(1700000000, "Mon Nov 30 2026");
-		ctx = new CommandContext(
-			*clients, *replies, *sender, *clock,
-			"irc.ft.42", "secret", clock->nowFormatted());
+		ctx = new CommandContext(*clients, *replyBuilder, *sender, *clock,
+								"irc.ft.42", "secret", clock->nowFormatted());
 		dispatcher = new CommandDispatcher();
 	}
 
@@ -65,7 +64,7 @@ TEST_GROUP(CommandDispatcher)
 		delete ctx;
 		delete clock;
 		delete sender;
-		delete replies;
+		delete replyBuilder;
 		delete clients;
 	}
 };

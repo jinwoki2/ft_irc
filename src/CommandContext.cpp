@@ -4,7 +4,7 @@
 #include "ReplyBuilder.hpp"
 
 CommandContext::CommandContext(ClientRegistry& clients,
-							   ReplyBuilder& replies,
+							   ReplyBuilder& replyBuilder,
 							   ISender& sender,
 							   IClock& clock,
 							   const std::string& serverName,
@@ -13,7 +13,7 @@ CommandContext::CommandContext(ClientRegistry& clients,
 							   ChannelRegistry* channels)
 	: clients(clients),
 	  channels(channels),
-	  replies(replies),
+	  replyBuilder(replyBuilder),
 	  sender(sender),
 	  clock(clock),
 	  serverName(serverName),
@@ -29,7 +29,7 @@ void	CommandContext::sendNumeric(const Client& client,
 {
 	this->sender.send(
 		client.getFd(),
-		this->replies.buildNumeric(client.getNickname(), code, params, trailing));
+		this->replyBuilder.buildNumeric(client.getNickname(), code, params, trailing));
 }
 
 void	CommandContext::sendNumeric(const Client& client,
@@ -43,7 +43,7 @@ void	CommandContext::sendNumeric(const Client& client,
 
 void	CommandContext::sendWelcome(const Client& client) const
 {
-	std::vector<std::string>	lines = this->replies.buildWelcome(client, this->createdAt);
+	std::vector<std::string>	lines = this->replyBuilder.buildWelcome(client, this->createdAt);
 
 	for (std::vector<std::string>::const_iterator it = lines.begin();
 		 it != lines.end(); ++it)

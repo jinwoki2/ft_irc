@@ -17,7 +17,7 @@ class CommandContext
 public:
 	ClientRegistry&		clients;
 	ChannelRegistry*	channels;
-	ReplyBuilder&		replies;
+	ReplyBuilder&		replyBuilder;
 	ISender&			sender;
 	IClock&				clock;
 	std::string			serverName;
@@ -25,7 +25,7 @@ public:
 	std::string			createdAt;
 
 	CommandContext(ClientRegistry& clients,
-				   ReplyBuilder& replies,
+				   ReplyBuilder& replyBuilder,
 				   ISender& sender,
 				   IClock& clock,
 				   const std::string& serverName,

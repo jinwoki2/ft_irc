@@ -13,7 +13,7 @@
 TEST_GROUP(ConnectionCommands)
 {
 	ClientRegistry*		clients;
-	ReplyBuilder*		replies;
+	ReplyBuilder*		replyBuilder;
 	SpySender*			sender;
 	StubClock*			clock;
 	CommandContext*		ctx;
@@ -23,11 +23,11 @@ TEST_GROUP(ConnectionCommands)
 	void	setup()
 	{
 		clients = new ClientRegistry();
-		replies = new ReplyBuilder("irc.ft.42");
+		replyBuilder = new ReplyBuilder("irc.ft.42");
 		sender = new SpySender();
 		clock = new StubClock(1700000000, "Mon Nov 30 2026");
 		ctx = new CommandContext(
-			*clients, *replies, *sender, *clock,
+			*clients, *replyBuilder, *sender, *clock,
 			"irc.ft.42", "secret", clock->nowFormatted());
 		dispatcher = new CommandDispatcher();
 		dispatcher->registerCommand("PASS", new PassCommand());
@@ -45,7 +45,7 @@ TEST_GROUP(ConnectionCommands)
 		delete ctx;
 		delete clock;
 		delete sender;
-		delete replies;
+		delete replyBuilder;
 		delete clients;
 	}
 
