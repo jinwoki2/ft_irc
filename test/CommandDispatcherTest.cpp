@@ -4,6 +4,7 @@
 #include "ClientRegistry.hpp"
 #include "CommandContext.hpp"
 #include "CommandDispatcher.hpp"
+#include "FailingNewAllocator.hpp"
 #include "Message.hpp"
 #include "MessageParser.hpp"
 #include "ReplyBuilder.hpp"
@@ -18,11 +19,21 @@ namespace
 		bool		_requiresReg;
 		std::size_t	_minParams;
 		int&		_callCount;
+		bool*		_destroyedFlag;
 
 	public:
-		SpyCommand(bool requiresReg, std::size_t minParams, int& callCount)
-			: _requiresReg(requiresReg), _minParams(minParams), _callCount(callCount)
+		SpyCommand(bool requiresReg, std::size_t minParams, int& callCount, bool* destroyedFlag = NULL)
+			: _requiresReg(requiresReg),
+			  _minParams(minParams),
+			  _callCount(callCount),
+			  _destroyedFlag(destroyedFlag)
 		{
+		}
+
+		virtual ~SpyCommand(void)
+		{
+			if (this->_destroyedFlag != NULL)
+				*(this->_destroyedFlag) = true;
 		}
 
 		virtual bool		requiresRegistration(void) const { return (this->_requiresReg); }
@@ -155,4 +166,75 @@ TEST(CommandDispatcher, ExecutesValidCommandAndReplacesOwnershipCleanly)
 	LONGS_EQUAL(0, firstCalls);
 	LONGS_EQUAL(1, secondCalls);
 	UNSIGNED_LONGS_EQUAL(0, sender->sent.size());
+}
+
+/**
+ * CommandDispatcher — OOM Safety (Strong Exception Guarantee)
+ *
+ * When inserting into _commands throws std::bad_alloc, registerCommand() must
+ * delete the owned ACommand* and rethrow without leaking or corrupting the map.
+ */
+
+TEST_GROUP(CommandDispatcherOom)
+{
+	ClientRegistry*		clients;
+	ReplyBuilder*		replyBuilder;
+	SpySender*			sender;
+	StubClock*			clock;
+	CommandContext*		ctx;
+	CommandDispatcher*	dispatcher;
+	MessageParser		parser;
+
+	void	setup()
+	{
+		clients = new ClientRegistry();
+		replyBuilder = new ReplyBuilder("irc.ft.42");
+		sender = new SpySender();
+		clock = new StubClock(1700000000, "Mon Nov 30 2026");
+		ctx = new CommandContext(*clients, *replyBuilder, *sender, *clock,
+								"irc.ft.42", "secret", clock->nowFormatted());
+		dispatcher = new CommandDispatcher();
+	}
+
+	void	teardown()
+	{
+		setCurrentNewAllocatorToDefault();
+		delete dispatcher;
+		delete ctx;
+		delete clock;
+		delete sender;
+		delete replyBuilder;
+		delete clients;
+	}
+};
+
+TEST(CommandDispatcherOom, RegisterCommandDeletesCommandAndRethrowsOnOom)
+{
+	int					calls = 0;
+	bool				destroyed = false;
+	bool				threw = false;
+	std::string			cmdName("OOMCMD");
+	SpyCommand*			cmd = new SpyCommand(false, 0, calls, &destroyed);
+	FailingNewAllocator	failingAlloc;
+
+	try {
+		ScopedNewAllocator	guard(&failingAlloc);
+		dispatcher->registerCommand(cmdName, cmd);
+	}
+	catch (const std::bad_alloc&) {
+		threw = true;
+	}
+
+	CHECK_TRUE(threw);
+	CHECK_TRUE(destroyed);
+
+	Client&	client = clients->create(4, "localhost");
+	Message	msg;
+	CHECK_TRUE(parser.parse("OOMCMD", msg));
+	dispatcher->dispatch(*ctx, client, msg);
+
+	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
+	STRCMP_EQUAL(
+		":irc.ft.42 421 * OOMCMD :Unknown command\r\n",
+		sender->sent[0].data.c_str());
 }

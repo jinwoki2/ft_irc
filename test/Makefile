@@ -3,13 +3,13 @@ NAME		= run_tests
 CPPUTEST_HOME ?= $(HOME)/goinfre/cpputest
 
 CXX			= c++
-CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g -MMD -MP
+CXXFLAGS	= -Wall -Wextra -Woverloaded-virtual -Werror -std=c++98 -g -MMD -MP
 CPPFLAGS	= -I../include -isystem $(CPPUTEST_HOME)/include
 
 LDFLAGS		= -L$(CPPUTEST_HOME)/lib
 LDLIBS		= -lCppUTestExt -lCppUTest
 
-PROD_SRCDIR		= ../src
+PROD_SRCDIR	= ../src
 OBJDIR		= objs
 
 TEST_SRCS	= AllTest.cpp \

@@ -14,6 +14,9 @@ class ReplyBuilder;
 
 class CommandContext
 {
+private:
+	void	sendWelcome(const Client& client) const;
+
 public:
 	ClientRegistry&		clients;
 	ChannelRegistry*	channels;
@@ -40,7 +43,6 @@ public:
 	void	sendNumeric(const Client& client,
 						int code,
 						const std::string& trailing) const;
-	void	sendWelcome(const Client& client) const;
 	void	tryWelcome(Client& client) const;
 	void	broadcastPeers(const Client& client,
 						   const std::string& raw,

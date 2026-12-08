@@ -13,8 +13,8 @@ CommandDispatcher::CommandDispatcher(void)
 CommandDispatcher::~CommandDispatcher(void)
 {
 	for (std::map<std::string, ACommand*>::iterator it = this->_commands.begin();
-		 it != this->_commands.end(); ++it)
-	{
+		 it != this->_commands.end(); 
+		 ++it) {
 		delete it->second;
 	}
 	this->_commands.clear();
@@ -27,6 +27,8 @@ void	CommandDispatcher::registerCommand(const std::string& name, ACommand* cmd)
 
 	std::map<std::string, ACommand*>::iterator	it = this->_commands.find(name);
 	if (it != this->_commands.end()) {
+		if (it->second == cmd)
+			return ;
 		delete it->second;
 		it->second = cmd;
 		return ;
@@ -45,7 +47,7 @@ void	CommandDispatcher::dispatch(CommandContext& ctx,
 									Client& client,
 									const Message& msg) const
 {
-	const std::string&								cmdName = msg.getCommand();
+	const std::string&	cmdName = msg.getCommand();
 	std::map<std::string, ACommand*>::const_iterator	it = this->_commands.find(cmdName);
 
 	if (it == this->_commands.end()) {
