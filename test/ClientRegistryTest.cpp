@@ -1,6 +1,7 @@
 #include "CppUTest/TestHarness.h"
 #include "Client.hpp"
 #include "ClientRegistry.hpp"
+#include "FailingNewAllocator.hpp"
 
 TEST_GROUP(ClientRegistry)
 {
@@ -136,4 +137,41 @@ TEST(ClientRegistry, ReusingFdAfterRemoveHasNoStaleState)
 	STRCMP_EQUAL("new.host", second.getHost().c_str());
 	STRCMP_EQUAL("", second.getNickname().c_str());
 	CHECK_FALSE(second.isRegistered());
+}
+
+/**
+ * ClientRegistry — OOM Safety (Strong Exception Guarantee)
+ *
+ * When inserting a newly allocated Client* into _byFd throws std::bad_alloc,
+ * create() must delete the Client* and rethrow with zero leaks.
+ */
+
+TEST_GROUP(ClientRegistryOom)
+{
+	ClientRegistry	registry;
+
+	void	setup() {}
+	void	teardown()
+	{
+		setCurrentNewAllocatorToDefault();
+	}
+};
+
+TEST(ClientRegistryOom, CreateDeletesClientAndRethrowsOnMapInsertOom)
+{
+	bool				threw = false;
+	std::string			host("host");
+	// Allow 1st allocation (new Client), fail on map node insertion.
+	FailingNewAllocator	failingAlloc(1);
+
+	try {
+		ScopedNewAllocator	guard(&failingAlloc);
+		registry.create(4, host);
+	}
+	catch (const std::bad_alloc&) {
+		threw = true;
+	}
+
+	CHECK_TRUE(threw);
+	POINTERS_EQUAL(NULL, registry.findByFd(4));
 }

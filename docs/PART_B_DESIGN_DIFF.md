@@ -94,7 +94,7 @@ class IrcCore {
 - **인터페이스 → 추상 클래스 (`Command` → `ACommand`)**:
   - Confluence는 `execute()`만 있는 순수 인터페이스 `Command`를 제안했으나, 현재 설계는 `requiresRegistration()`(기본 `true`)과 `minParams()`(기본 `0`) 기본 구현을 제공하는 추상 클래스 `ACommand`를 사용해 공통 검사를 `CommandDispatcher`에 위임한다.
 - **실행 컨텍스트 (`IrcCore&` + `vector<OutgoingMessage>&` → `CommandContext&`)**:
-  - 각 Command가 `IrcProtocol` 전체 내부에 결합되는 대신, `CommandContext`를 통해 `clients`, `channels`, `replies`, `sender`, `clock`과 브로드캐스트 헬퍼(`sendNumeric`, `broadcastChannel`, `broadcastPeers`)만 참조한다.
+  - 각 Command가 `IrcProtocol` 전체 내부에 결합되는 대신, `CommandContext`를 통해 `clients`, `channels`, `replyBuilder`, `sender`, `clock`과 브로드캐스트 헬퍼(`sendNumeric`, `broadcastChannel`, `broadcastPeers`)만 참조한다.
 - **지원 명령 9종 → 16종 확장**:
   - Confluence 기본 9종: `PASS`, `NICK`, `USER`, `JOIN`, `PRIVMSG`, `KICK`, `INVITE`, `TOPIC`, `MODE`
   - **추가 7종 (Reference Client 및 RFC 필수 흐름 대응)**:

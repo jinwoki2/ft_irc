@@ -3,13 +3,13 @@ NAME		= run_tests
 CPPUTEST_HOME ?= $(HOME)/goinfre/cpputest
 
 CXX			= c++
-CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g -MMD -MP
+CXXFLAGS	= -Wall -Wextra -Woverloaded-virtual -Werror -std=c++98 -g -MMD -MP
 CPPFLAGS	= -I../include -isystem $(CPPUTEST_HOME)/include
 
 LDFLAGS		= -L$(CPPUTEST_HOME)/lib
 LDLIBS		= -lCppUTestExt -lCppUTest
 
-PROD_SRCDIR		= ../src
+PROD_SRCDIR	= ../src
 OBJDIR		= objs
 
 TEST_SRCS	= AllTest.cpp \
@@ -20,14 +20,19 @@ TEST_SRCS	= AllTest.cpp \
 			  MessageParserTest.cpp \
 			  ClientTest.cpp \
 			  ClientRegistryTest.cpp \
-			  ReplyBuilderTest.cpp
+			  ReplyBuilderTest.cpp \
+			  CommandDispatcherTest.cpp \
+			  ConnectionCommandsTest.cpp
 
 PROD_SRCS	= $(PROD_SRCDIR)/IrcCaseMapping.cpp \
 			  $(PROD_SRCDIR)/Message.cpp \
 			  $(PROD_SRCDIR)/MessageParser.cpp \
 			  $(PROD_SRCDIR)/Client.cpp \
 			  $(PROD_SRCDIR)/ClientRegistry.cpp \
-			  $(PROD_SRCDIR)/ReplyBuilder.cpp
+			  $(PROD_SRCDIR)/ReplyBuilder.cpp \
+			  $(PROD_SRCDIR)/CommandContext.cpp \
+			  $(PROD_SRCDIR)/CommandDispatcher.cpp \
+			  $(PROD_SRCDIR)/ConnectionCommands.cpp
 
 TEST_OBJS	= $(TEST_SRCS:%.cpp=$(OBJDIR)/%.o)
 PROD_OBJS	= $(PROD_SRCS:../src/%.cpp=$(OBJDIR)/src_%.o)
