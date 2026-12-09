@@ -8,6 +8,8 @@
 
 CommandDispatcher::CommandDispatcher(void)
 {
+	// declared explicitly because copy is private.
+	// _commands default-initializes;
 }
 
 CommandDispatcher::~CommandDispatcher(void)

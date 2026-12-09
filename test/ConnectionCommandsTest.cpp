@@ -98,7 +98,7 @@ TEST(ConnectionCommands, PassRejectsWrongPasswordAndReregistration)
 TEST(ConnectionCommands, NickValidatesMissingFormatAndCaseInsensitiveCollision)
 {
 	Client&	alice = createRegisteredClient(4, "Alice[\\]");
-	(void)alice;
+	(void)alice; // alice is an unused variable but we need it at line 113-116.
 	Client&	guest = clients->create(5, "localhost");
 
 	execLine(guest, "NICK");
@@ -125,13 +125,12 @@ TEST(ConnectionCommands, NickChangeAfterRegistrationUpdatesIndexAndBroadcasts)
 	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
 	STRCMP_EQUAL(":Alice!Alice@localhost NICK :ALiCE\r\n", sender->sent[0].data.c_str());
 
-	sender->sent.clear();
 	execLine(alice, "NICK Bob");
 	STRCMP_EQUAL("Bob", alice.getNickname().c_str());
 	CHECK_FALSE(clients->isNickInUse("alice"));
 	CHECK_TRUE(clients->isNickInUse("bob"));
-	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
-	STRCMP_EQUAL(":ALiCE!Alice@localhost NICK :Bob\r\n", sender->sent[0].data.c_str());
+	UNSIGNED_LONGS_EQUAL(2, sender->sent.size());
+	STRCMP_EQUAL(":ALiCE!Alice@localhost NICK :Bob\r\n", sender->sent[1].data.c_str());
 }
 
 /**
