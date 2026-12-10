@@ -5,6 +5,7 @@
 # include <string>
 # include <vector>
 
+class Channel;
 class ChannelRegistry;
 class Client;
 class ClientRegistry;
@@ -44,6 +45,9 @@ public:
 						int code,
 						const std::string& trailing) const;
 	void	tryWelcome(Client& client) const;
+	void	broadcastChannel(const Channel& chan,
+							 const std::string& raw,
+							 int excludeFd = -1) const;
 	void	broadcastPeers(const Client& client,
 						   const std::string& raw,
 						   bool includeSelf) const;

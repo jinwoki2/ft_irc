@@ -1,6 +1,7 @@
 #include "ConnectionCommands.hpp"
 #include <string>
 #include <vector>
+#include "ChannelRegistry.hpp"
 #include "Client.hpp"
 #include "ClientRegistry.hpp"
 #include "CommandContext.hpp"
@@ -267,5 +268,7 @@ void	QuitCommand::execute(CommandContext& ctx, Client& client, const Message& ms
 
 	ctx.sender.send(fd, ctx.replyBuilder.buildError("Closing Link: " + host + " (" + reason + ")"));
 	ctx.sender.close(fd);
+	if (ctx.channels != NULL)
+		ctx.channels->removeClientFromAll(fd);
 	ctx.clients.remove(fd);
 }
