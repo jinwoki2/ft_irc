@@ -20,6 +20,8 @@ TEST_SRCS	= AllTest.cpp \
 			  MessageParserTest.cpp \
 			  ClientTest.cpp \
 			  ClientRegistryTest.cpp \
+			  ChannelTest.cpp \
+			  ChannelRegistryTest.cpp \
 			  ReplyBuilderTest.cpp \
 			  CommandDispatcherTest.cpp \
 			  ConnectionCommandsTest.cpp
@@ -29,6 +31,8 @@ PROD_SRCS	= $(PROD_SRCDIR)/IrcCaseMapping.cpp \
 			  $(PROD_SRCDIR)/MessageParser.cpp \
 			  $(PROD_SRCDIR)/Client.cpp \
 			  $(PROD_SRCDIR)/ClientRegistry.cpp \
+			  $(PROD_SRCDIR)/Channel.cpp \
+			  $(PROD_SRCDIR)/ChannelRegistry.cpp \
 			  $(PROD_SRCDIR)/ReplyBuilder.cpp \
 			  $(PROD_SRCDIR)/CommandContext.cpp \
 			  $(PROD_SRCDIR)/CommandDispatcher.cpp \

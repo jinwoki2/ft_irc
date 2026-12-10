@@ -1,4 +1,6 @@
 #include "CppUTest/TestHarness.h"
+#include "Channel.hpp"
+#include "ChannelRegistry.hpp"
 #include "Client.hpp"
 #include "ClientRegistry.hpp"
 #include "CommandContext.hpp"
@@ -13,6 +15,7 @@
 TEST_GROUP(ConnectionCommands)
 {
 	ClientRegistry*		clients;
+	ChannelRegistry*	channels;
 	ReplyBuilder*		replyBuilder;
 	SpySender*			sender;
 	StubClock*			clock;
@@ -23,12 +26,13 @@ TEST_GROUP(ConnectionCommands)
 	void	setup()
 	{
 		clients = new ClientRegistry();
+		channels = new ChannelRegistry();
 		replyBuilder = new ReplyBuilder("irc.ft.42");
 		sender = new SpySender();
 		clock = new StubClock(1700000000, "Mon Nov 30 2026");
 		ctx = new CommandContext(
 			*clients, *replyBuilder, *sender, *clock,
-			"irc.ft.42", "secret", clock->nowFormatted());
+			"irc.ft.42", "secret", clock->nowFormatted(), channels);
 		dispatcher = new CommandDispatcher();
 		dispatcher->registerCommand("PASS", new PassCommand());
 		dispatcher->registerCommand("NICK", new NickCommand());
@@ -46,6 +50,7 @@ TEST_GROUP(ConnectionCommands)
 		delete clock;
 		delete sender;
 		delete replyBuilder;
+		delete channels;
 		delete clients;
 	}
 
@@ -262,4 +267,73 @@ TEST(ConnectionCommands, QuitWithoutReasonUsesDefaultMessageAndWorksPreRegistrat
 	UNSIGNED_LONGS_EQUAL(1, sender->closed.size());
 	LONGS_EQUAL(7, sender->closed[0]);
 	POINTERS_EQUAL(NULL, clients->findByFd(7));
+}
+
+/**
+ * CommandContext & Channel Integration — Broadcast Deduplication & QUIT Cleanup
+ */
+
+TEST(ConnectionCommands, BroadcastChannelExcludesSpecifiedFdAndBroadcastPeersDeduplicates)
+{
+	Client&	alice = createRegisteredClient(4, "alice");
+	Client&	bob = createRegisteredClient(5, "bob");
+	Client&	charlie = createRegisteredClient(6, "charlie");
+	bool	created = false;
+
+	// ch1 = {alice, bob}, ch2 = {alice, bob, charlie}, and both channels op is alice.
+	Channel&	ch1 = channels->getOrCreate("#one", alice, created);
+	Channel&	ch2 = channels->getOrCreate("#two", alice, created);
+	ch1.addMember(bob.getFd(), false);
+	ch2.addMember(bob.getFd(), false);
+	ch2.addMember(charlie.getFd(), false);
+
+	// broadcastChannel sends to all members except excluded fd.
+	ctx->broadcastChannel(ch2, ":test PRIVMSG #two :hi\r\n", alice.getFd());
+	UNSIGNED_LONGS_EQUAL(2, sender->sent.size());
+	LONGS_EQUAL(5, sender->sent[0].fd);
+	LONGS_EQUAL(6, sender->sent[1].fd);
+	STRCMP_EQUAL(":test PRIVMSG #two :hi\r\n", sender->sent[0].data.c_str());
+	STRCMP_EQUAL(":test PRIVMSG #two :hi\r\n", sender->sent[1].data.c_str());
+
+	// NICK via broadcastPeers sends once to self and once to bob (despite 2 shared channels) + charlie.
+	sender->sent.clear();
+	execLine(alice, "NICK alice2");
+	UNSIGNED_LONGS_EQUAL(3, sender->sent.size());
+	LONGS_EQUAL(4, sender->sent[0].fd);
+	LONGS_EQUAL(5, sender->sent[1].fd);
+	LONGS_EQUAL(6, sender->sent[2].fd);
+	STRCMP_EQUAL(":alice!alice@localhost NICK :alice2\r\n", sender->sent[0].data.c_str());
+	STRCMP_EQUAL(":alice!alice@localhost NICK :alice2\r\n", sender->sent[1].data.c_str());
+	STRCMP_EQUAL(":alice!alice@localhost NICK :alice2\r\n", sender->sent[2].data.c_str());
+}
+
+TEST(ConnectionCommands, QuitBroadcastsOnceToSharedPeersAndRemovesFromAllChannels)
+{
+	Client&	alice = createRegisteredClient(4, "alice");
+	Client&	bob = createRegisteredClient(5, "bob");
+	bool	created = false;
+
+	// shared1 = {alice, bob}, shared2 = {alice, bob}, #solo = {alice}.
+	Channel&	shared1 = channels->getOrCreate("#shared1", alice, created);
+	Channel&	shared2 = channels->getOrCreate("#shared2", alice, created);
+	shared1.addMember(bob.getFd(), false);
+	shared2.addMember(bob.getFd(), false);
+	channels->getOrCreate("#solo", alice, created);
+
+	execLine(alice, "QUIT :bye");
+
+	// bob gets QUIT exactly once (not duplicated across #shared1/#shared2), alice gets ERROR.
+	UNSIGNED_LONGS_EQUAL(2, sender->sent.size());
+	LONGS_EQUAL(5, sender->sent[0].fd);
+	LONGS_EQUAL(4, sender->sent[1].fd);
+	STRCMP_EQUAL(":alice!alice@localhost QUIT :bye\r\n", sender->sent[0].data.c_str());
+	STRCMP_EQUAL("ERROR :Closing Link: localhost (bye)\r\n", sender->sent[1].data.c_str());
+
+	// #solo was deleted when alice left; #shared1/#shared2 no longer contain alice.
+	POINTERS_EQUAL(NULL, channels->find("#solo"));
+	CHECK_FALSE(shared1.isMember(4));
+	CHECK_FALSE(shared2.isMember(4));
+	POINTERS_EQUAL(NULL, clients->findByFd(4));
+	UNSIGNED_LONGS_EQUAL(1, sender->closed.size());
+	LONGS_EQUAL(4, sender->closed[0]);
 }

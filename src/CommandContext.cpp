@@ -1,4 +1,7 @@
 #include "CommandContext.hpp"
+#include <set>
+#include "Channel.hpp"
+#include "ChannelRegistry.hpp"
 #include "Client.hpp"
 #include "ISender.hpp"
 #include "ReplyBuilder.hpp"
@@ -58,11 +61,48 @@ void	CommandContext::tryWelcome(Client& client) const
 		this->sendWelcome(client);
 }
 
+void	CommandContext::broadcastChannel(const Channel& chan,
+										 const std::string& raw,
+										 int excludeFd) const
+{
+	const std::set<int>&	members = chan.getMembers();
+
+	for (std::set<int>::const_iterator it = members.begin();
+		 it != members.end(); ++it)
+	{
+		if (*it != excludeFd)
+			this->sender.send(*it, raw);
+	}
+}
+
 void	CommandContext::broadcastPeers(const Client& client,
 									   const std::string& raw,
 									   bool includeSelf) const
 {
-	// Channel peer fan-out will be wired when ChannelRegistry (S2-1) is added.
+	std::set<int>	targets;
+	int				selfFd = client.getFd();
+
 	if (includeSelf)
-		this->sender.send(client.getFd(), raw);
+		targets.insert(selfFd);
+
+	if (this->channels != NULL) {
+		std::vector<Channel*>	joined = this->channels->getChannelsOf(selfFd);
+		for (std::vector<Channel*>::const_iterator chIt = joined.begin();
+			 chIt != joined.end(); ++chIt)
+		{
+			const std::set<int>&	members = (*chIt)->getMembers();
+			for (std::set<int>::const_iterator mIt = members.begin();
+				 mIt != members.end(); ++mIt)
+			{
+				if (*mIt != selfFd)
+					targets.insert(*mIt);
+			}
+		}
+	}
+
+	for (std::set<int>::const_iterator it = targets.begin();
+		 it != targets.end(); ++it)
+	{
+		this->sender.send(*it, raw);
+	}
 }
