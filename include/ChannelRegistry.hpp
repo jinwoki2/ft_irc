@@ -25,6 +25,7 @@ public:
 											const Client& creator,
 											bool& created);
 	void						removeIfEmpty(const std::string& name);
+	std::vector<Channel*>		getAllChannels(void) const;
 	std::vector<Channel*>		getChannelsOf(int fd) const;
 	std::vector<std::string>	removeClientFromAll(int fd);
 };

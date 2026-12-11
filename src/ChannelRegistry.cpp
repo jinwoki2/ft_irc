@@ -62,6 +62,19 @@ void	ChannelRegistry::removeIfEmpty(const std::string& name)
 	this->_byNormName.erase(it);
 }
 
+std::vector<Channel*>	ChannelRegistry::getAllChannels(void) const
+{
+	std::vector<Channel*>	result;
+
+	result.reserve(this->_byNormName.size());
+	for (std::map<std::string, Channel*>::const_iterator it = this->_byNormName.begin();
+		 it != this->_byNormName.end(); ++it)
+	{
+		result.push_back(it->second);
+	}
+	return (result);
+}
+
 std::vector<Channel*>	ChannelRegistry::getChannelsOf(int fd) const
 {
 	std::vector<Channel*>	result;
