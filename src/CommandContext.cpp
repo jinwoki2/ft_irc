@@ -61,6 +61,11 @@ void	CommandContext::tryWelcome(Client& client) const
 		this->sendWelcome(client);
 }
 
+/**
+ * Channel-scoped broadcast to all members of a single channel.
+ * - excludeFd == -1 (default): send to everyone including sender (JOIN/PART/TOPIC/KICK/MODE).
+ * - excludeFd == client.getFd(): skip sender to avoid echoing own messages (PRIVMSG/NOTICE).
+ */
 void	CommandContext::broadcastChannel(const Channel& chan,
 										 const std::string& raw,
 										 int excludeFd) const
@@ -75,6 +80,12 @@ void	CommandContext::broadcastChannel(const Channel& chan,
 	}
 }
 
+/**
+ * Client-scoped broadcast across all shared channels, deduplicated per peer fd
+ * (so a peer sharing multiple channels receives NICK/QUIT only once).
+ * - includeSelf == true: also echo to client even if in 0 channels (post-reg NICK).
+ * - includeSelf == false: notify shared peers only (QUIT / onDisconnect).
+ */
 void	CommandContext::broadcastPeers(const Client& client,
 									   const std::string& raw,
 									   bool includeSelf) const
