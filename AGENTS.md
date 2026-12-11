@@ -17,3 +17,25 @@
   - Always initialize primitive members (`int`, `bool`, `std::size_t`, `std::time_t`, raw pointers) in constructor member initializer lists.
 - Naming conventions: `UpperCamelCase` for classes and filenames, `lowerCamelCase` for methods/functions/locals, `_lowerCamelCase` for private members.
 - Git commits, pushes, PRs, and merges are user-led unless explicitly requested.
+
+## RFC Command & Protocol Documentation
+- Above every IRC command implementation (e.g., `JoinCommand`, `PartCommand`, `PrivmsgCommand`, `ModeCommand`), include a concise RFC 2812 docblock documenting:
+  1. **RFC section & command name** (e.g., `RFC 2812 3.2.2 — PART`)
+  2. **`Parameters:`** ABNF syntax from RFC 2812 with brief explanation of non-obvious parsing/behavior rules and concrete examples
+  3. **`Numerics:`** list of all RFC 2812 numeric replies/errors relevant to the command (noting which are handled by `CommandDispatcher` or intentionally omitted on a single-server/mandatory scope)
+- Above non-obvious protocol/reply helpers or ircd conventions (e.g., `"="` public channel symbol in `353 RPL_NAMREPLY`, `"End of /NAMES list"` convention in `366 RPL_ENDOFNAMES`, why `NOTICE` suppresses all errors), add a 1–2 line `// RFC 2812 <sec> (...): ...` rationale comment explaining **why** it is implemented that way.
+- Canonical format example:
+  ```cpp
+  /**
+   * RFC 2812 3.2.2 — PART
+   *   Parameters: <channel> *( "," <channel> ) [ <Part Message> ]
+   *   Numerics:
+   *     - 461 ERR_NEEDMOREPARAMS (handled by CommandDispatcher)
+   *     - 403 ERR_NOSUCHCHANNEL
+   *     - 442 ERR_NOTONCHANNEL
+   *
+   * - <channel> *( "," <channel> ): 1+ comma-separated channels (e.g. `PART #a`, `PART #a,#b`).
+   *   Spaces are NOT channel separators; anything after the first space is <Part Message>.
+   * - [ <Part Message> ]: optional reason (e.g. `PART #a,#b :going home`).
+   */
+  ```
