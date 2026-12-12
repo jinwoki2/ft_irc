@@ -4,18 +4,19 @@
 #include <poll.h>
 #include <vector>
 #include <map>
+#include <string>
 
 #include "Connection.hpp"
+#include "ISender.hpp"
 
-class   IrcCore;
-struct  OutgoingMessage;
+class   IProtocol;
 
-class Server
+class Server : public ISender
 {
 private:
     int                         _port;
     int                         _listenFd;
-    IrcCore&                    _core;
+    IProtocol&                  _protocol;
 
     std::vector<struct pollfd>  _pollFds;
     std::map<int, Connection>   _connections;
@@ -30,11 +31,12 @@ private:
     void    disconnectClient(int fd);
 
 public:
-    Server(int port, IrcCore& core);
-    ~Server();
+    Server(int port, IProtocol& protocol);
+    virtual ~Server();
 
-    void    run();
-    void    queueMessage(const OutgoingMessage& message);
+    void            run();
+    virtual void    send(int fd, const std::string& data);
+    virtual void    close(int fd);
 };
 
 #endif

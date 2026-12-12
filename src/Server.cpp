@@ -1,3 +1,4 @@
+#include <arpa/inet.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <stdexcept>
@@ -10,25 +11,28 @@
 #include <csignal>
 
 #include "Server.hpp"
-#include "Common.hpp"
-#include "IrcCore.hpp"
+#include "IProtocol.hpp"
 
-Server::Server(int port, IrcCore& core)
-    : _port(port), _listenFd(-1), _core(core), _pollFds(), _connections()
+Server::Server(int port, IProtocol& protocol)
+    : _port(port), _listenFd(-1), _protocol(protocol), _pollFds(), _connections()
 {
     //empty
 }
 
 Server::~Server() {
     for (std::map<int, Connection>::iterator it = _connections.begin(); it != _connections.end(); it++)
-        close(it->first);
+        ::close(it->first);
 
     if (_listenFd >= 0)
-        close(_listenFd);
+        ::close(_listenFd);
 }
 
 void Server::acceptConnection() {
-    int clientFd = accept(_listenFd, NULL, NULL);
+    struct sockaddr_in clientAddr;
+    socklen_t addrLen = sizeof(clientAddr);
+    std::memset(&clientAddr, 0, sizeof(clientAddr));
+
+    int clientFd = accept(_listenFd, reinterpret_cast<struct sockaddr *>(&clientAddr), &addrLen);
 
     if (clientFd == -1) {
         if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
@@ -39,9 +43,12 @@ void Server::acceptConnection() {
     int flags = fcntl(clientFd, F_GETFL, 0);
 
     if (flags == -1 || fcntl(clientFd, F_SETFL, flags | O_NONBLOCK) == -1) {
-        close(clientFd);
+        ::close(clientFd);
         throw std::runtime_error("Client fcntl() failed");
     }
+
+    const char* ip = inet_ntoa(clientAddr.sin_addr);
+    std::string host = (ip != NULL && ip[0] != '\0') ? ip : "localhost";
 
     struct pollfd clientPoll;
 
@@ -50,12 +57,19 @@ void Server::acceptConnection() {
     clientPoll.revents = 0;
 
     try {
-        _connections.insert(std::make_pair(clientFd, Connection(clientFd)));
+        _pollFds.reserve(_pollFds.size() + 1);
+        _connections.insert(std::make_pair(clientFd, Connection(clientFd, host)));
+        _protocol.onConnect(clientFd, host);
         _pollFds.push_back(clientPoll);
     }
     catch (...) {
         _connections.erase(clientFd);
-        close(clientFd);
+        try {
+            _protocol.onDisconnect(clientFd);
+        }
+        catch (...) {
+        }
+        ::close(clientFd);
         throw;
     }
 
@@ -67,6 +81,9 @@ bool Server::handleRead(int fd) {
 
     if (it == _connections.end())
         throw std::logic_error("handleRead(): unknown client fd");
+
+    if (it->second.isClosingAfterFlush())
+        return true;
 
     std::string& recvBuffer = it->second.getRecvBuffer();
     char buffer[4096];
@@ -89,12 +106,11 @@ bool Server::handleRead(int fd) {
                 recvBuffer.erase(0, pos + 2);
 
                 if (!line.empty()) {
-                    IncomingMessage message;
-
-                    message.fd = fd;
-                    message.line = line;
-
-                    _core.onMessage(message);
+                    _protocol.onMessage(fd, line);
+                    if (it->second.isClosingAfterFlush()) {
+                        recvBuffer.clear();
+                        return true;
+                    }
                 }
 
                 pos = recvBuffer.find("\r\n");
@@ -134,7 +150,7 @@ bool Server::handleWrite(int fd) {
     std::string& sendBuffer = it->second.getSendBuffer();
 
     while (!sendBuffer.empty()) {
-        ssize_t sent = send(fd, sendBuffer.data(), sendBuffer.size(), 0);
+        ssize_t sent = ::send(fd, sendBuffer.data(), sendBuffer.size(), 0);
 
         if (sent > 0) {
             sendBuffer.erase(0, static_cast<std::size_t>(sent));
@@ -159,12 +175,24 @@ bool Server::handleWrite(int fd) {
         }
     }
 
+    if (it->second.isClosingAfterFlush()) {
+        disconnectClient(fd);
+        return false;
+    }
+
     return true;
 }
 
 void Server::disconnectClient(int fd) {
     if (_connections.find(fd) == _connections.end())
-        throw std::logic_error("disconnectClient(): unknown client fd");
+        return ;
+
+    // Notify protocol synchronously BEFORE ::close(fd) so OS fd reuse cannot leak state.
+    try {
+        _protocol.onDisconnect(fd);
+    }
+    catch (...) {
+    }
 
     for (std::size_t i = 1; i < _pollFds.size(); ++i) {
         if (_pollFds[i].fd == fd) {
@@ -174,7 +202,7 @@ void Server::disconnectClient(int fd) {
     }
 
     _connections.erase(fd);
-    close(fd);
+    ::close(fd);
 
     std::cout << "Client disconnected: fd " << fd << std::endl;
 }
@@ -269,18 +297,33 @@ void Server::run() {
     }
 }
 
-void Server::queueMessage(const OutgoingMessage& message) {
-    std::map<int, Connection>::iterator it = _connections.find(message.fd);
+void Server::send(int fd, const std::string& data) {
+    std::map<int, Connection>::iterator it = _connections.find(fd);
 
-    if (it == _connections.end() || message.data.empty())
+    if (it == _connections.end() || data.empty())
         return ;
 
     for (std::size_t i = 1; i < _pollFds.size(); i++) {
-        if (_pollFds[i].fd == message.fd) {
-            it->second.getSendBuffer().append(message.data);
+        if (_pollFds[i].fd == fd) {
+            it->second.getSendBuffer().append(data);
             _pollFds[i].events |= POLLOUT;
             return;
         }
     }
-    throw std::logic_error("queueMessage(): unknown poll fd");
+}
+
+void Server::close(int fd) {
+    std::map<int, Connection>::iterator it = _connections.find(fd);
+
+    if (it == _connections.end())
+        return ;
+
+    it->second.markClosingAfterFlush();
+    for (std::size_t i = 1; i < _pollFds.size(); i++) {
+        if (_pollFds[i].fd == fd) {
+            _pollFds[i].events &= ~POLLIN;
+            _pollFds[i].events |= POLLOUT;
+            return;
+        }
+    }
 }

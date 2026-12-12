@@ -15,6 +15,7 @@ OBJDIR		= objs
 TEST_SRCS	= AllTest.cpp \
 			  SmokeTest.cpp \
 			  TestDoublesTest.cpp \
+			  SystemClockTest.cpp \
 			  IrcCaseMappingTest.cpp \
 			  MessageTest.cpp \
 			  MessageParserTest.cpp \
@@ -31,7 +32,8 @@ TEST_SRCS	= AllTest.cpp \
 			  ModeCommandTest.cpp \
 			  IrcProtocolE2ETest.cpp
 
-PROD_SRCS	= $(PROD_SRCDIR)/IrcCaseMapping.cpp \
+PROD_SRCS	= $(PROD_SRCDIR)/SystemClock.cpp \
+			  $(PROD_SRCDIR)/IrcCaseMapping.cpp \
 			  $(PROD_SRCDIR)/Message.cpp \
 			  $(PROD_SRCDIR)/MessageParser.cpp \
 			  $(PROD_SRCDIR)/Client.cpp \

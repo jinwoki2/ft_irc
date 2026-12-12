@@ -1,7 +1,7 @@
 #include "Connection.hpp"
 
-Connection::Connection(int fd)
-    : _fd(fd), _recvBuffer(), _sendBuffer()
+Connection::Connection(int fd, const std::string& host)
+    : _fd(fd), _host(host), _recvBuffer(), _sendBuffer(), _closingAfterFlush(false)
 {
 }
 
@@ -14,6 +14,11 @@ int Connection::getFd() const
     return _fd;
 }
 
+const std::string& Connection::getHost() const
+{
+    return _host;
+}
+
 std::string& Connection::getRecvBuffer()
 {
     return _recvBuffer;
@@ -22,4 +27,14 @@ std::string& Connection::getRecvBuffer()
 std::string& Connection::getSendBuffer()
 {
     return _sendBuffer;
+}
+
+void Connection::markClosingAfterFlush()
+{
+    _closingAfterFlush = true;
+}
+
+bool Connection::isClosingAfterFlush() const
+{
+    return _closingAfterFlush;
 }
