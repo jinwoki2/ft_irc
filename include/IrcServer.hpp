@@ -3,14 +3,16 @@
 
 #include <string>
 
-#include <IrcCore.hpp>
-#include <Server.hpp>
+#include "IrcProtocol.hpp"
+#include "Server.hpp"
+#include "SystemClock.hpp"
 
 class IrcServer
 {
 private:
-	IrcCore	_core;
-	Server	_server;
+	SystemClock	_clock;
+	IrcProtocol	_protocol;
+	Server		_server;
 
 	IrcServer();
 	IrcServer(const IrcServer &other);
