@@ -1,7 +1,8 @@
 #include "Connection.hpp"
 
 Connection::Connection(int fd, const std::string& host)
-    : _fd(fd), _host(host), _recvBuffer(), _sendBuffer(), _closingAfterFlush(false)
+    : _fd(fd), _host(host), _recvBuffer(), _sendBuffer(),
+      _closingAfterFlush(false), _discardingLine(false)
 {
 }
 
@@ -37,4 +38,14 @@ void Connection::markClosingAfterFlush()
 bool Connection::isClosingAfterFlush() const
 {
     return _closingAfterFlush;
+}
+
+void Connection::setDiscardingLine(bool discarding)
+{
+    _discardingLine = discarding;
+}
+
+bool Connection::isDiscardingLine() const
+{
+    return _discardingLine;
 }

@@ -11,6 +11,7 @@ private:
     std::string _recvBuffer;
     std::string _sendBuffer;
     bool        _closingAfterFlush;
+    bool        _discardingLine;
 
 public:
     explicit Connection(int fd, const std::string& host = "localhost");
@@ -24,6 +25,9 @@ public:
 
     void markClosingAfterFlush();
     bool isClosingAfterFlush() const;
+
+    void setDiscardingLine(bool discarding);
+    bool isDiscardingLine() const;
 };
 
 #endif
