@@ -1,5 +1,6 @@
 .vscode/
 objs/
+__pycache__/
 run_tests
 *.o
 *.d
