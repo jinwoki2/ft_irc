@@ -16,6 +16,7 @@ private:
 	bool		_hasUser;
 	bool		_capNegotiating;
 	bool		_registered;
+	bool		_invisible;
 
 public:
 	Client(int fd, const std::string& host);
@@ -29,8 +30,10 @@ public:
 
 	bool	isRegistered(void) const;
 	bool	isCapNegotiating(void) const;
+	bool	isInvisible(void) const;
 
 	void	setCapNegotiating(bool active);
+	void	setInvisible(bool invisible);
 	void	acceptPassword(void);
 	void	setNickname(const std::string& nick);
 	// Nothrow nickname replacement via swap (for strong exception safety).

@@ -7,7 +7,8 @@ Client::Client(int fd, const std::string& host)
 	  _hasNick(false),
 	  _hasUser(false),
 	  _capNegotiating(false),
-	  _registered(false)
+	  _registered(false),
+	  _invisible(false)
 {
 }
 
@@ -51,9 +52,19 @@ bool	Client::isCapNegotiating(void) const
 	return (this->_capNegotiating);
 }
 
+bool	Client::isInvisible(void) const
+{
+	return (this->_invisible);
+}
+
 void	Client::setCapNegotiating(bool active)
 {
 	this->_capNegotiating = active;
+}
+
+void	Client::setInvisible(bool invisible)
+{
+	this->_invisible = invisible;
 }
 
 void	Client::acceptPassword(void)

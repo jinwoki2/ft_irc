@@ -18,7 +18,7 @@ private:
 	void	registerHandler(char flag, IModeHandler* handler);
 	void	clearHandlers(void);
 	void	executeUserMode(CommandContext& ctx,
-							const Client& client,
+							Client& client,
 							const Message& msg) const;
 	void	executeChannelMode(CommandContext& ctx,
 							   const Client& client,
