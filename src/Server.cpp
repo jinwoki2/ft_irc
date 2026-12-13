@@ -121,41 +121,10 @@ bool Server::handleRead(int fd) {
         return false;
     }
 
-    std::string& recvBuffer = conn.getRecvBuffer();
-    recvBuffer.append(buffer, static_cast<std::size_t>(received));
+    conn.getRecvBuffer().append(buffer, static_cast<std::size_t>(received));
 
-    // Option A framing: accept both RFC `\r\n` and `nc` `\n`; discard >510-byte
-    // payload lines safely until the next `\n` to prevent framing desync.
-    while (true) {
-        std::size_t nl = recvBuffer.find('\n');
-
-        if (conn.isDiscardingLine()) {
-            if (nl == std::string::npos) {
-                recvBuffer.clear();
-                break;
-            }
-            recvBuffer.erase(0, nl + 1);
-            conn.setDiscardingLine(false);
-            continue;
-        }
-
-        if (nl == std::string::npos) {
-            if (recvBuffer.size() > 511) {
-                recvBuffer.clear();
-                conn.setDiscardingLine(true);
-            }
-            break;
-        }
-
-        std::size_t lineLen = (nl > 0 && recvBuffer[nl - 1] == '\r') ? nl - 1 : nl;
-        if (lineLen > 510) {
-            recvBuffer.erase(0, nl + 1);
-            continue;
-        }
-
-        std::string line = recvBuffer.substr(0, lineLen);
-        recvBuffer.erase(0, nl + 1);
-
+    std::string line;
+    while (conn.extractLine(line)) {
         if (!line.empty()) {
             try {
                 _protocol.onMessage(fd, line);
@@ -165,7 +134,7 @@ bool Server::handleRead(int fd) {
                 return false;
             }
             if (conn.isClosingAfterFlush()) {
-                recvBuffer.clear();
+                conn.getRecvBuffer().clear();
                 return true;
             }
         }

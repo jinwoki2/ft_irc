@@ -28,6 +28,8 @@ public:
 
     void setDiscardingLine(bool discarding);
     bool isDiscardingLine() const;
+
+    bool extractLine(std::string& outLine);
 };
 
 #endif
