@@ -8,17 +8,36 @@
 #include <cerrno>
 #include <iostream>
 #include <utility>
-#include <csignal>
+#include <signal.h>
 
 #include "Server.hpp"
 #include "IProtocol.hpp"
 
 namespace
 {
-    volatile std::sig_atomic_t g_stopRequested = 0;
+    volatile sig_atomic_t g_stopRequested = 0;
 
     void handleStopSignal(int) {
         g_stopRequested = 1;
+    }
+
+    bool installSignal(int signum, void (*handler)(int)) {
+        struct sigaction sa;
+        std::memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = handler;
+        if (sigemptyset(&sa.sa_mask) == -1)
+            return false;
+        sa.sa_flags = 0;
+        return sigaction(signum, &sa, NULL) == 0;
+    }
+
+    void setupSignals() {
+        g_stopRequested = 0;
+        if (!installSignal(SIGPIPE, SIG_IGN)
+            || !installSignal(SIGINT, handleStopSignal)
+            || !installSignal(SIGTERM, handleStopSignal)
+            || !installSignal(SIGQUIT, handleStopSignal))
+            throw std::runtime_error("Signal setup failed");
     }
 }
 
@@ -217,12 +236,7 @@ void Server::disconnectClient(int fd) {
 }
 
 void Server::run() {
-    g_stopRequested = 0;
-    if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR
-        || std::signal(SIGINT, handleStopSignal) == SIG_ERR
-        || std::signal(SIGTERM, handleStopSignal) == SIG_ERR
-        || std::signal(SIGQUIT, handleStopSignal) == SIG_ERR)
-        throw std::runtime_error("Signal setup failed");
+    setupSignals();
 
     _listenFd = socket(AF_INET, SOCK_STREAM, 0);
 
