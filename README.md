@@ -86,6 +86,10 @@ valgrind --leak-check=full --show-leak-kinds=all --track-fds=yes ./ircserv 6667 
 - [Irssi Official Documentation](https://irssi.org/documentation/)
 - James W. Grenning, *Test-Driven Development for Embedded C* (ZOMBIES Test Lists, Humble Object, and Test Double isolation patterns)
 - [CppUTest Unit Testing Framework](https://cpputest.github.io/)
+- Yoon Sung-woo, *Passionate C++ Programming*
+- Yoon Sung-woo, *Passionate TCP/IP Socket Programming*
+- Lu Xiaofeng, *The Secret Behind the Computer*
+
 
 ### Use of AI
 AI coding assistants were used as pair-programming and review aids throughout the project for:
