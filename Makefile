@@ -3,6 +3,7 @@ NAME = ircserv
 CXX = c++
 CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -g -MMD -MP
 INCDIR = include
+OBJDIR = objs
 
 SRCS =	main.cpp \
 		src/SystemClock.cpp \
@@ -27,19 +28,20 @@ SRCS =	main.cpp \
 		src/ModeCommand.cpp \
 		src/IrcProtocol.cpp
 
-OBJS = $(SRCS:%.cpp=%.o)
+OBJS = $(SRCS:%.cpp=$(OBJDIR)/%.o)
 DEPS = $(OBJS:.o=.d)
 
 all : $(NAME)
 
-%.o : %.cpp
+$(OBJDIR)/%.o : %.cpp
+	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@ -I $(INCDIR)
 
 $(NAME) : $(OBJS)
 	$(CXX) $(OBJS) -o $@
 
 clean:
-	rm -f $(OBJS) $(DEPS)
+	rm -rf $(OBJDIR)
 
 fclean: clean
 	rm -f $(NAME)
