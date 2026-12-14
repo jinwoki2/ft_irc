@@ -205,3 +205,32 @@ TEST(ChannelRegistryOom, GetOrCreateNeverLeaksOrCorruptsStateOnOom)
 	CHECK_TRUE(throwCount > 0);
 	CHECK_TRUE(succeeded);
 }
+
+TEST(ChannelRegistryOom, PurgeClientSucceedsWithZeroAllocationsUnderImmediateOom)
+{
+	FailingNewAllocator	failingAlloc(0);
+	ChannelRegistry		localRegistry;
+	Client				alice(4, "localhost");
+	Client				bob(5, "localhost");
+	bool				created = false;
+
+	Channel&	shared = localRegistry.getOrCreate("#shared", alice, created);
+	shared.addMember(bob.getFd(), false);
+	localRegistry.getOrCreate("#solo", alice, created);
+	Channel&	vip = localRegistry.getOrCreate("#vip", bob, created);
+	vip.setInviteOnly(true);
+	vip.invite(alice.getFd());
+
+	// Even with 0 heap allocations allowed, purgeClient must clean all channel state.
+	{
+		ScopedNewAllocator	guard(&failingAlloc);
+		localRegistry.purgeClient(alice.getFd());
+	}
+
+	POINTERS_EQUAL(NULL, localRegistry.find("#solo"));
+	CHECK_TRUE(localRegistry.find("#shared") != NULL);
+	CHECK_FALSE(shared.isMember(alice.getFd()));
+	CHECK_FALSE(shared.isOperator(alice.getFd()));
+	CHECK_TRUE(shared.isMember(bob.getFd()));
+	CHECK_FALSE(vip.isInvited(alice.getFd()));
+}

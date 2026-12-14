@@ -257,3 +257,65 @@ TEST(MessagingCommands, NoticeNeverEmitsAnyErrorReplyUnderAnyFailureCondition)
 	LONGS_EQUAL(6, sender->sent[0].fd);
 	STRCMP_EQUAL(":alice!alice@localhost NOTICE bob :still works\r\n", sender->sent[0].data.c_str());
 }
+
+/**
+ * RFC 2812 2.3 — Relayed PRIVMSG / NOTICE 512-Byte Cap & UTF-8 Safety (IRC-70)
+ */
+
+TEST(MessagingCommands, PrivmsgAndNoticeCapRelayedLinesAt512BytesWithUtf8Safety)
+{
+	Client&	alice = createRegisteredClient(4, "alice");
+	Client&	bob = createRegisteredClient(5, "bob");
+	bool	created = false;
+
+	Channel&	chan = channels->getOrCreate("#42Gyeongsan", alice, created);
+	chan.addMember(bob.getFd(), false);
+
+	// Relayed ":alice!alice@localhost PRIVMSG bob :" (36B) + "\r\n" (2B) = 38B overhead.
+	const std::size_t	dmOverhead = 38;
+
+	// Exact 511B and 512B relayed lines stay intact.
+	execLine(alice, "PRIVMSG bob :" + std::string(511 - dmOverhead, 'a'));
+	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
+	UNSIGNED_LONGS_EQUAL(511, sender->sent[0].data.size());
+	STRCMP_EQUAL("\r\n", sender->sent[0].data.substr(509).c_str());
+
+	sender->sent.clear();
+	execLine(alice, "PRIVMSG bob :" + std::string(512 - dmOverhead, 'b'));
+	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
+	UNSIGNED_LONGS_EQUAL(512, sender->sent[0].data.size());
+	STRCMP_EQUAL("\r\n", sender->sent[0].data.substr(510).c_str());
+
+	// Input is <= 510B ("PRIVMSG bob :" = 13B + 485B = 498B), but relayed prefix pushes
+	// wire length over 512B -> server caps at 512B ending with CRLF.
+	sender->sent.clear();
+	execLine(alice, "PRIVMSG bob :" + std::string(485, 'c'));
+	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
+	UNSIGNED_LONGS_EQUAL(512, sender->sent[0].data.size());
+	STRCMP_EQUAL("\r\n", sender->sent[0].data.substr(510).c_str());
+
+	// Channel PRIVMSG and NOTICE with multi-byte Korean UTF-8 ('가' = 0xEA 0xB0 0x80):
+	// never exceed 512B and never leave a split UTF-8 byte before CRLF.
+	std::string	koreanBody;
+	for (int i = 0; i < 160; ++i)
+		koreanBody += "\xEA\xB0\x80"; // 480 bytes (< 510B incoming)
+
+	sender->sent.clear();
+	execLine(alice, "PRIVMSG #42Gyeongsan :" + koreanBody);
+	execLine(alice, "NOTICE #42Gyeongsan :" + koreanBody);
+	UNSIGNED_LONGS_EQUAL(2, sender->sent.size());
+
+	for (std::size_t i = 0; i < sender->sent.size(); ++i) {
+		const std::string&	wire = sender->sent[i].data;
+		CHECK_TRUE(wire.size() <= 512);
+		STRCMP_EQUAL("\r\n", wire.substr(wire.size() - 2).c_str());
+
+		std::size_t	bodyStart = wire.find(" :");
+		CHECK_TRUE(bodyStart != std::string::npos);
+		std::string	body = wire.substr(bodyStart + 2, wire.size() - (bodyStart + 2) - 2);
+		UNSIGNED_LONGS_EQUAL(0, body.size() % 3);
+		for (std::size_t pos = 0; pos < body.size(); pos += 3) {
+			STRCMP_EQUAL("\xEA\xB0\x80", body.substr(pos, 3).c_str());
+		}
+	}
+}

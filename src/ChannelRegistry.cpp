@@ -88,18 +88,10 @@ std::vector<Channel*>	ChannelRegistry::getChannelsOf(int fd) const
 	return (result);
 }
 
-std::vector<std::string>	ChannelRegistry::removeClientFromAll(int fd)
+// Zero-allocation (nothrow) cleanup for disconnect/QUIT paths so OOM can never
+// leave stale memberships, operator privileges, pending invites, or empty channels.
+void	ChannelRegistry::purgeClient(int fd)
 {
-	std::vector<std::string>	removed;
-
-	for (std::map<std::string, Channel*>::const_iterator it = this->_byNormName.begin();
-		 it != this->_byNormName.end(); ++it)
-	{
-		if (it->second->isMember(fd))
-			removed.push_back(it->second->getName());
-	}
-
-	// Nothrow commit: clear invites/memberships and delete empty channels.
 	for (std::map<std::string, Channel*>::iterator it = this->_byNormName.begin();
 		 it != this->_byNormName.end(); )
 	{
@@ -111,5 +103,19 @@ std::vector<std::string>	ChannelRegistry::removeClientFromAll(int fd)
 			this->_byNormName.erase(cur);
 		}
 	}
+}
+
+std::vector<std::string>	ChannelRegistry::removeClientFromAll(int fd)
+{
+	std::vector<std::string>	removed;
+
+	for (std::map<std::string, Channel*>::const_iterator it = this->_byNormName.begin();
+		 it != this->_byNormName.end(); ++it)
+	{
+		if (it->second->isMember(fd))
+			removed.push_back(it->second->getName());
+	}
+
+	this->purgeClient(fd);
 	return (removed);
 }

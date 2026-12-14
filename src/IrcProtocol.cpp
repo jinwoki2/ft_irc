@@ -134,6 +134,7 @@ void	IrcProtocol::onDisconnect(int fd)
 		}
 	}
 
-	this->_channels.removeClientFromAll(fd);
+	// Nothrow cleanup: zero heap allocations so OOM never leaves stale state on fd reuse.
+	this->_channels.purgeClient(fd);
 	this->_clients.remove(fd);
 }

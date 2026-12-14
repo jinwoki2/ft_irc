@@ -1,4 +1,5 @@
 #include "ConnectionCommands.hpp"
+#include <new>
 #include <string>
 #include <vector>
 #include "ChannelRegistry.hpp"
@@ -254,21 +255,34 @@ std::size_t	QuitCommand::minParams(void) const
 
 void	QuitCommand::execute(CommandContext& ctx, Client& client, const Message& msg)
 {
-	std::string	reason = (msg.paramCount() >= 1) ? msg.getParam(0) : "Client Quit";
-	int			fd = client.getFd();
-	std::string	host = client.getHost();
+	int	fd = client.getFd();
 
-	if (client.isRegistered()) {
-		std::vector<std::string>	noParams;
-		ctx.broadcastPeers(
-			client,
-			ctx.replyBuilder.buildEvent(client.getPrefix(), "QUIT", noParams, reason),
-			false);
+	// Best-effort notifications: OOM while formatting peer QUIT or ERROR must
+	// never prevent closing the connection or purging channel/client state.
+	try {
+		std::string	reason = (msg.paramCount() >= 1) ? msg.getParam(0) : "Client Quit";
+		std::string	host = client.getHost();
+
+		if (client.isRegistered()) {
+			std::vector<std::string>	noParams;
+			ctx.broadcastPeers(
+				client,
+				ctx.replyBuilder.buildEvent(client.getPrefix(), "QUIT", noParams, reason),
+				false);
+		}
+		ctx.sender.send(
+			fd,
+			ctx.replyBuilder.buildError("Closing Link: " + host + " (" + reason + ")"));
+	}
+	catch (const std::bad_alloc&) {
 	}
 
-	ctx.sender.send(fd, ctx.replyBuilder.buildError("Closing Link: " + host + " (" + reason + ")"));
-	ctx.sender.close(fd);
+	try {
+		ctx.sender.close(fd);
+	}
+	catch (const std::bad_alloc&) {
+	}
 	if (ctx.channels != NULL)
-		ctx.channels->removeClientFromAll(fd);
+		ctx.channels->purgeClient(fd);
 	ctx.clients.remove(fd);
 }

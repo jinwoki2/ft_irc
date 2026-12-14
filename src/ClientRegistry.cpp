@@ -39,9 +39,16 @@ void	ClientRegistry::remove(int fd)
 	if (it == this->_byFd.end())
 		return ;
 
-	const std::string&	nick = it->second->getNickname();
-	if (!nick.empty())
-		this->_fdByNormNick.erase(IrcCaseMapping::normalize(nick));
+	// Erase nickname index by fd scan (zero allocations / nothrow under OOM).
+	for (std::map<std::string, int>::iterator nickIt = this->_fdByNormNick.begin();
+		 nickIt != this->_fdByNormNick.end(); )
+	{
+		std::map<std::string, int>::iterator	cur = nickIt++;
+		if (cur->second == fd) {
+			this->_fdByNormNick.erase(cur);
+			break;
+		}
+	}
 
 	delete it->second;
 	this->_byFd.erase(it);

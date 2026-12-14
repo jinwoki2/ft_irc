@@ -175,3 +175,22 @@ TEST(ClientRegistryOom, CreateDeletesClientAndRethrowsOnMapInsertOom)
 	CHECK_TRUE(threw);
 	POINTERS_EQUAL(NULL, registry.findByFd(4));
 }
+
+TEST(ClientRegistryOom, RemoveSucceedsWithZeroAllocationsUnderImmediateOom)
+{
+	FailingNewAllocator	failingAlloc(0);
+	Client&				alice = registry.create(4, "localhost");
+
+	// Use a nick longer than SSO to prove remove() does not allocate for normalization.
+	registry.updateNick(alice, "AliceLongNickname12345");
+	CHECK_TRUE(registry.isNickInUse("alicelongnickname12345"));
+
+	{
+		ScopedNewAllocator	guard(&failingAlloc);
+		registry.remove(4);
+	}
+
+	POINTERS_EQUAL(NULL, registry.findByFd(4));
+	POINTERS_EQUAL(NULL, registry.findByNick("AliceLongNickname12345"));
+	CHECK_FALSE(registry.isNickInUse("alicelongnickname12345"));
+}
