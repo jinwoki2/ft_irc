@@ -371,27 +371,31 @@ TEST(IrcProtocolOom, ConstructorNeverLeaksAcrossAllAllocationPoints)
 
 TEST(IrcProtocolOom, OnMessageAbsorbsTransientOomWithoutLeakingOrCrashing)
 {
-	SpySender	sender;
-	StubClock	clock(1700000000, "Mon Nov 30 2026");
-	IrcProtocol	proto("secret", clock, "irc.ft.42");
-	proto.setSender(&sender);
+    for (int failAfter = 0; failAfter < 15; ++failAfter) {
+        FailingNewAllocator failingAlloc(failAfter);
 
-	proto.onConnect(4, "localhost");
-	proto.onMessage(4, "PASS secret");
-	proto.onMessage(4, "NICK alice");
-	proto.onMessage(4, "USER alice 0 * :Alice");
-	sender.sent.clear();
+        SpySender sender;
+        StubClock clock(1700000000, "Mon Nov 30 2026");
+        IrcProtocol proto("secret", clock, "irc.ft.42");
+        proto.setSender(&sender);
 
-	std::string	joinLine("JOIN #42Gyeongsan");
-	for (int failAfter = 0; failAfter < 15; ++failAfter) {
-		FailingNewAllocator	failingAlloc(failAfter);
-		ScopedNewAllocator	guard(&failingAlloc);
-		proto.onMessage(4, joinLine);
-	}
+        proto.onConnect(4, "localhost");
+        proto.onMessage(4, "PASS secret");
+        proto.onMessage(4, "NICK alice");
+        proto.onMessage(4, "USER alice 0 * :Alice");
+        sender.sent.clear();
 
-	// Protocol and client remain healthy after transient OOM.
-	sender.sent.clear();
-	proto.onMessage(4, "PING alive");
-	UNSIGNED_LONGS_EQUAL(1, sender.sent.size());
-	STRCMP_EQUAL(":irc.ft.42 PONG irc.ft.42 :alive\r\n", sender.sent[0].data.c_str());
+        std::string joinLine("JOIN #42Gyeongsan");
+
+        {
+            ScopedNewAllocator guard(&failingAlloc);
+            proto.onMessage(4, joinLine);
+        }
+
+        // Protocol and client remain healthy after transient OOM.
+        sender.sent.clear();
+        proto.onMessage(4, "PING alive");
+        UNSIGNED_LONGS_EQUAL(1, sender.sent.size());
+        STRCMP_EQUAL(":irc.ft.42 PONG irc.ft.42 :alive\r\n", sender.sent[0].data.c_str());
+    }
 }
