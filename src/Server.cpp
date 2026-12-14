@@ -62,27 +62,24 @@ void Server::acceptConnection() {
 
     int clientFd = accept(_listenFd, reinterpret_cast<struct sockaddr *>(&clientAddr), &addrLen);
 
-    if (clientFd == -1) {
-        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK || errno == ECONNABORTED)
-            return;
+    if (clientFd == -1)
         throw std::runtime_error("accept() failed");
-    }
 
     if (fcntl(clientFd, F_SETFL, O_NONBLOCK) == -1) {
         ::close(clientFd);
         throw std::runtime_error("Client fcntl() failed");
     }
 
-    const char* ip = inet_ntoa(clientAddr.sin_addr);
-    std::string host = (ip != NULL && ip[0] != '\0') ? ip : "localhost";
-
-    struct pollfd clientPoll;
-
-    clientPoll.fd = clientFd;
-    clientPoll.events = POLLIN;
-    clientPoll.revents = 0;
-
     try {
+        const char* ip = inet_ntoa(clientAddr.sin_addr);
+        std::string host = (ip != NULL && ip[0] != '\0') ? ip : "localhost";
+
+        struct pollfd clientPoll;
+
+        clientPoll.fd = clientFd;
+        clientPoll.events = POLLIN;
+        clientPoll.revents = 0;
+
         _pollFds.reserve(_pollFds.size() + 1);
         _connections.insert(std::make_pair(clientFd, Connection(clientFd, host)));
         _protocol.onConnect(clientFd, host);
@@ -121,23 +118,24 @@ bool Server::handleRead(int fd) {
         return false;
     }
 
-    conn.getRecvBuffer().append(buffer, static_cast<std::size_t>(received));
+    try {
+        conn.getRecvBuffer().append(buffer, static_cast<std::size_t>(received));
 
-    std::string line;
-    while (conn.extractLine(line)) {
-        if (!line.empty()) {
-            try {
+        std::string line;
+        while (conn.extractLine(line)) {
+            if (!line.empty()) {
                 _protocol.onMessage(fd, line);
-            }
-            catch (const std::exception&) {
-                disconnectClient(fd);
-                return false;
-            }
-            if (conn.isClosingAfterFlush()) {
-                conn.getRecvBuffer().clear();
-                return true;
+
+                if (conn.isClosingAfterFlush()) {
+                    conn.getRecvBuffer().clear();
+                    return true;
+                }
             }
         }
+    }
+    catch (const std::exception&) {
+        disconnectClient(fd);
+        return false;
     }
 
     return true;
@@ -164,6 +162,9 @@ bool Server::handleWrite(int fd) {
 
     if (!sendBuffer.empty())
         return true;
+
+    if (sendBuffer.capacity() > 1024 * 1024)
+        std::string().swap(sendBuffer);
 
     for (std::size_t i = 1; i < _pollFds.size(); i++) {
         if (_pollFds[i].fd == fd) {
@@ -276,15 +277,18 @@ void Server::run() {
                 disconnectClient(fd);
                 continue;
             }
-            else if (revents & POLLIN) {
+
+            if (revents & POLLIN) {
                 if (!handleRead(fd))
                     continue;
             }
-            else if (revents & POLLOUT) {
+
+            if (revents & POLLOUT) {
                 if (!handleWrite(fd))
                     continue;
             }
-            else if (revents & POLLHUP) {
+
+            if ((revents & POLLHUP) && !(revents & (POLLIN | POLLOUT))) {
                 disconnectClient(fd);
                 continue;
             }
