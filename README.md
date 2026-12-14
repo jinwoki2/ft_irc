@@ -80,15 +80,20 @@ valgrind --leak-check=full --show-leak-kinds=all --track-fds=yes ./ircserv 6667 
 ## Resources
 
 ### References
+#### website
 - [RFC 2812 — Internet Relay Chat: Client Protocol](https://datatracker.ietf.org/doc/html/rfc2812)
 - [RFC 1459 — Internet Relay Chat Protocol](https://datatracker.ietf.org/doc/html/rfc1459)
 - [Modern IRC Client Protocol Specification](https://modern.ircdocs.horse/)
 - [Irssi Official Documentation](https://irssi.org/documentation/)
-- James W. Grenning, *Test-Driven Development for Embedded C* (ZOMBIES Test Lists, Humble Object, and Test Double isolation patterns)
 - [CppUTest Unit Testing Framework](https://cpputest.github.io/)
-- Yoon Sung-woo, *Passionate C++ Programming*
-- Yoon Sung-woo, *Passionate TCP/IP Socket Programming*
-- Lu Xiaofeng, *The Secret Behind the Computer*
+- [Socket Communication and IRC](https://velog.io/@tamagoyakii/42%EC%84%9C%EC%9A%B8-%EC%86%8C%EC%BC%93-%ED%86%B5%EC%8B%A0%EA%B3%BC-IRC)
+- [ft_irc](https://velog.io/@zinnnn/5.ftirc)
+
+#### book
+- James W. Grenning, *Test-Driven Development for Embedded C* (ZOMBIES Test Lists, Humble Object, and Test Double isolation patterns)
+- Yoon Sung-woo, *Passionate C++ Programming* (윤성우 저, 윤성우의 열혈 C++, 2010, 오렌지미디어)
+- Yoon Sung-woo, *Passionate TCP/IP Socket Programming* (윤성우 저, 윤성우의 열혈 TCP/IP 소켓 프로그래밍, 2010, 오렌지미디어)
+- Lu Xiaofeng, *The Secret Behind the Computer* (루 샤오펑 저, 컴퓨터 밑바닥의 비밀, 2024, 김진호 역, 길벗)
 
 
 ### Use of AI
