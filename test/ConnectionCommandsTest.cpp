@@ -6,6 +6,7 @@
 #include "CommandContext.hpp"
 #include "CommandDispatcher.hpp"
 #include "ConnectionCommands.hpp"
+#include "FailingNewAllocator.hpp"
 #include "Message.hpp"
 #include "MessageParser.hpp"
 #include "ReplyBuilder.hpp"
@@ -336,4 +337,82 @@ TEST(ConnectionCommands, QuitBroadcastsOnceToSharedPeersAndRemovesFromAllChannel
 	POINTERS_EQUAL(NULL, clients->findByFd(4));
 	UNSIGNED_LONGS_EQUAL(1, sender->closed.size());
 	LONGS_EQUAL(4, sender->closed[0]);
+}
+
+/**
+ * QuitCommand — OOM Safety (IRC-69)
+ *
+ * Even if QUIT peer broadcast / ERROR formatting fails with std::bad_alloc,
+ * QuitCommand must still close the fd and purge all channel/client state.
+ */
+
+TEST_GROUP(ConnectionCommandsOom)
+{
+	void	setup() {}
+	void	teardown()
+	{
+		setCurrentNewAllocatorToDefault();
+	}
+};
+
+TEST(ConnectionCommandsOom, QuitCommandCleansAllStateEvenWhenNotificationsOom)
+{
+	MessageParser	parser;
+	Message			quitMsg;
+	QuitCommand		quitCmd;
+
+	CHECK_TRUE(parser.parse("QUIT :leaving with a long reason exceeding sso buffer", quitMsg));
+
+	for (int failAfter = 0; failAfter < 15; ++failAfter) {
+		FailingNewAllocator	failingAlloc(failAfter);
+		ClientRegistry		localClients;
+		ChannelRegistry		localChannels;
+		ReplyBuilder		localReplies("irc.ft.42");
+		SpySender			localSender;
+		StubClock			localClock(1700000000, "Mon Nov 30 2026");
+		CommandContext		localCtx(localClients, localReplies, localSender,
+									 localClock, "irc.ft.42", "secret",
+									 "Mon Nov 30 2026", &localChannels);
+
+		// Pre-reserve closed vector to mirror real Server::close() (nothrow flag set).
+		localSender.closed.reserve(4);
+
+		Client&	alice = localClients.create(4, "localhost");
+		alice.acceptPassword();
+		localClients.updateNick(alice, "alice");
+		alice.setUserInfo("alice", "Alice");
+		CHECK_TRUE(alice.tryCompleteRegistration());
+
+		Client&	bob = localClients.create(5, "localhost");
+		bob.acceptPassword();
+		localClients.updateNick(bob, "bob");
+		bob.setUserInfo("bob", "Bob");
+		CHECK_TRUE(bob.tryCompleteRegistration());
+
+		bool		created = false;
+		Channel&	shared = localChannels.getOrCreate("#shared", alice, created);
+		shared.addMember(bob.getFd(), false);
+		localChannels.getOrCreate("#solo", alice, created);
+		Channel&	vip = localChannels.getOrCreate("#vip", bob, created);
+		vip.setInviteOnly(true);
+		vip.invite(alice.getFd());
+
+		{
+			ScopedNewAllocator	guard(&failingAlloc);
+			quitCmd.execute(localCtx, alice, quitMsg);
+		}
+
+		// Cleanup and close must ALWAYS complete even when notifications OOM.
+		UNSIGNED_LONGS_EQUAL(1, localSender.closed.size());
+		LONGS_EQUAL(4, localSender.closed[0]);
+		POINTERS_EQUAL(NULL, localClients.findByFd(4));
+		POINTERS_EQUAL(NULL, localClients.findByNick("alice"));
+		CHECK_FALSE(localClients.isNickInUse("alice"));
+		POINTERS_EQUAL(NULL, localChannels.find("#solo"));
+		CHECK_TRUE(localChannels.find("#shared") != NULL);
+		CHECK_FALSE(shared.isMember(4));
+		CHECK_FALSE(shared.isOperator(4));
+		CHECK_TRUE(shared.isMember(5));
+		CHECK_FALSE(vip.isInvited(4));
+	}
 }

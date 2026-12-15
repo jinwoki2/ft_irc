@@ -103,14 +103,35 @@ TEST(ModeCommand, UserModeHandlesQueriesErrorsAndDeduplicatedUnknownFlag)
 	execLine(alice, "MODE bob +i");
 	STRCMP_EQUAL(":irc.ft.42 502 alice :Cannot change mode for other users\r\n", sender->sent[0].data.c_str());
 
-	// Own query -> 221 with no stray colon; multiple unsupported flags -> single 501; bare "+" -> no-op.
+	// Own query -> 221; +i/-i (Irssi auto-sent on connect) toggles cleanly;
+	// multiple unsupported flags -> single 501; bare "+" -> no-op.
 	sender->sent.clear();
 	execLine(alice, "MODE ALICE");
 	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
 	STRCMP_EQUAL(":irc.ft.42 221 alice +\r\n", sender->sent[0].data.c_str());
 
 	sender->sent.clear();
-	execLine(alice, "MODE alice +ix");
+	execLine(alice, "MODE alice +i");
+	CHECK_TRUE(alice.isInvisible());
+	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
+	STRCMP_EQUAL(":alice!alice@localhost MODE alice :+i\r\n", sender->sent[0].data.c_str());
+
+	sender->sent.clear();
+	execLine(alice, "MODE alice");
+	STRCMP_EQUAL(":irc.ft.42 221 alice +i\r\n", sender->sent[0].data.c_str());
+
+	// Idempotent +i sends nothing; -i clears invisible flag.
+	sender->sent.clear();
+	execLine(alice, "MODE alice +i");
+	UNSIGNED_LONGS_EQUAL(0, sender->sent.size());
+
+	execLine(alice, "MODE alice -i");
+	CHECK_FALSE(alice.isInvisible());
+	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
+	STRCMP_EQUAL(":alice!alice@localhost MODE alice :-i\r\n", sender->sent[0].data.c_str());
+
+	sender->sent.clear();
+	execLine(alice, "MODE alice +xz");
 	UNSIGNED_LONGS_EQUAL(1, sender->sent.size());
 	STRCMP_EQUAL(":irc.ft.42 501 alice :Unknown MODE flag\r\n", sender->sent[0].data.c_str());
 

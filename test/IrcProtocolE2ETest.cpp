@@ -371,27 +371,99 @@ TEST(IrcProtocolOom, ConstructorNeverLeaksAcrossAllAllocationPoints)
 
 TEST(IrcProtocolOom, OnMessageAbsorbsTransientOomWithoutLeakingOrCrashing)
 {
-	SpySender	sender;
-	StubClock	clock(1700000000, "Mon Nov 30 2026");
-	IrcProtocol	proto("secret", clock, "irc.ft.42");
+    for (int failAfter = 0; failAfter < 15; ++failAfter) {
+        FailingNewAllocator failingAlloc(failAfter);
+
+        SpySender sender;
+        StubClock clock(1700000000, "Mon Nov 30 2026");
+        IrcProtocol proto("secret", clock, "irc.ft.42");
+        proto.setSender(&sender);
+
+        proto.onConnect(4, "localhost");
+        proto.onMessage(4, "PASS secret");
+        proto.onMessage(4, "NICK alice");
+        proto.onMessage(4, "USER alice 0 * :Alice");
+        sender.sent.clear();
+
+        std::string joinLine("JOIN #42Gyeongsan");
+
+        {
+            ScopedNewAllocator guard(&failingAlloc);
+            proto.onMessage(4, joinLine);
+        }
+
+        // Protocol and client remain healthy after transient OOM.
+        sender.sent.clear();
+        proto.onMessage(4, "PING alive");
+        UNSIGNED_LONGS_EQUAL(1, sender.sent.size());
+        STRCMP_EQUAL(":irc.ft.42 PONG irc.ft.42 :alive\r\n", sender.sent[0].data.c_str());
+    }
+}
+
+TEST(IrcProtocolOom, OnDisconnectCleansAllStateUnderImmediateOom)
+{
+	FailingNewAllocator	failingAlloc(0);
+	SpySender			sender;
+	StubClock			clock(1700000000, "Mon Nov 30 2026");
+	IrcProtocol			proto("secret", clock, "irc.ft.42");
+
 	proto.setSender(&sender);
 
-	proto.onConnect(4, "localhost");
+	// Register alice (fd 4) and bob (fd 5).
+	proto.onConnect(4, "first.host");
 	proto.onMessage(4, "PASS secret");
 	proto.onMessage(4, "NICK alice");
 	proto.onMessage(4, "USER alice 0 * :Alice");
+
+	proto.onConnect(5, "bob.host");
+	proto.onMessage(5, "PASS secret");
+	proto.onMessage(5, "NICK bob");
+	proto.onMessage(5, "USER bob 0 * :Bob");
+
+	// alice joins #shared (with bob) and #solo (alone), and is invited to +i #vip.
+	proto.onMessage(4, "JOIN #shared,#solo");
+	proto.onMessage(5, "JOIN #shared,#vip");
+	proto.onMessage(5, "MODE #vip +i");
+	proto.onMessage(5, "INVITE alice #vip");
 	sender.sent.clear();
 
-	std::string	joinLine("JOIN #42Gyeongsan");
-	for (int failAfter = 0; failAfter < 15; ++failAfter) {
-		FailingNewAllocator	failingAlloc(failAfter);
+	// Immediate OOM during onDisconnect: peer QUIT notification fails, but all state is purged.
+	{
 		ScopedNewAllocator	guard(&failingAlloc);
-		proto.onMessage(4, joinLine);
+		proto.onDisconnect(4);
 	}
 
-	// Protocol and client remain healthy after transient OOM.
+	// 1) Nickname "alice" must be released so bob can claim it (no 433).
 	sender.sent.clear();
-	proto.onMessage(4, "PING alive");
+	proto.onMessage(5, "NICK alice");
 	UNSIGNED_LONGS_EQUAL(1, sender.sent.size());
-	STRCMP_EQUAL(":irc.ft.42 PONG irc.ft.42 :alive\r\n", sender.sent[0].data.c_str());
+	STRCMP_EQUAL(":bob!bob@bob.host NICK :alice\r\n", sender.sent[0].data.c_str());
+
+	// 2) Reusing fd 4 starts unregistered, cannot join +i #vip (stale invite cleared),
+	//    and re-creating #solo grants @newbie (old empty #solo was deleted).
+	proto.onConnect(4, "second.host");
+	sender.sent.clear();
+	proto.onMessage(4, "JOIN #solo");
+	UNSIGNED_LONGS_EQUAL(1, sender.sent.size());
+	STRCMP_EQUAL(":irc.ft.42 451 * :You have not registered\r\n", sender.sent[0].data.c_str());
+
+	proto.onMessage(4, "PASS secret");
+	proto.onMessage(4, "NICK newbie");
+	proto.onMessage(4, "USER newbie 0 * :Newbie");
+
+	sender.sent.clear();
+	proto.onMessage(4, "JOIN #vip");
+	UNSIGNED_LONGS_EQUAL(1, sender.sent.size());
+	STRCMP_EQUAL(":irc.ft.42 473 newbie #vip :Cannot join channel (+i)\r\n", sender.sent[0].data.c_str());
+
+	sender.sent.clear();
+	proto.onMessage(4, "JOIN #solo");
+	UNSIGNED_LONGS_EQUAL(3, sender.sent.size());
+	STRCMP_EQUAL(":irc.ft.42 353 newbie = #solo :@newbie\r\n", sender.sent[1].data.c_str());
+
+	// 3) #shared still exists with bob (now nicked "alice") and no stale old alice.
+	sender.sent.clear();
+	proto.onMessage(4, "NAMES #shared");
+	UNSIGNED_LONGS_EQUAL(2, sender.sent.size());
+	STRCMP_EQUAL(":irc.ft.42 353 newbie = #shared :alice\r\n", sender.sent[0].data.c_str());
 }

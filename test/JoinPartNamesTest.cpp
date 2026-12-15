@@ -1,4 +1,6 @@
 #include "CppUTest/TestHarness.h"
+#include <set>
+#include <sstream>
 #include "Channel.hpp"
 #include "ChannelCommands.hpp"
 #include "ChannelRegistry.hpp"
@@ -431,4 +433,112 @@ TEST(JoinPartNames, NamesListsSpecifiedChannelsMissingChannelsAndAllChannels)
 	STRCMP_EQUAL(":irc.ft.42 353 alice = #alpha :@alice bob\r\n", sender->sent[0].data.c_str());
 	STRCMP_EQUAL(":irc.ft.42 353 alice = #beta :@bob\r\n", sender->sent[1].data.c_str());
 	STRCMP_EQUAL(":irc.ft.42 366 alice * :End of /NAMES list\r\n", sender->sent[2].data.c_str());
+}
+
+/**
+ * RFC 2812 2.3 & 5.1 — Multi-Line 353 RPL_NAMREPLY Splitting (IRC-70)
+ */
+
+TEST(JoinPartNames, JoinAndNamesSplitLongMemberListAcrossMultiple353Replies)
+{
+	// Create 60 members (user00000..user00059 -> 9-char nicks, ~600B total list).
+	std::vector<Client*>	users;
+	for (int i = 0; i < 60; ++i) {
+		std::ostringstream	oss;
+		oss << "user000";
+		if (i < 10)
+			oss << "0";
+		oss << i;
+		Client&	c = createRegisteredClient(10 + i, oss.str());
+		users.push_back(&c);
+		execLine(c, "JOIN #42Gyeongsan");
+	}
+
+	Channel*	chan = channels->find("#42Gyeongsan");
+	CHECK_TRUE(chan != NULL);
+	chan->setOperator(users[15]->getFd(), true);
+	chan->setOperator(users[30]->getFd(), true);
+	chan->setOperator(users[45]->getFd(), true);
+
+	// 1) NAMES #42Gyeongsan splits into multiple 353 replies (each <= 512B) + single 366.
+	sender->sent.clear();
+	execLine(*users[0], "NAMES #42Gyeongsan");
+
+	std::size_t				count353 = 0;
+	std::size_t				count366 = 0;
+	std::set<std::string>	seenEntries;
+	const std::string		expectedPrefix = ":irc.ft.42 353 user00000 = #42Gyeongsan :";
+
+	for (std::size_t i = 0; i < sender->sent.size(); ++i) {
+		const std::string&	wire = sender->sent[i].data;
+		CHECK_TRUE(wire.size() <= 512);
+		STRCMP_EQUAL("\r\n", wire.substr(wire.size() - 2).c_str());
+
+		if (wire.find(" 353 ") != std::string::npos) {
+			++count353;
+			UNSIGNED_LONGS_EQUAL(0, wire.find(expectedPrefix));
+			std::string			list = wire.substr(expectedPrefix.size(),
+												   wire.size() - expectedPrefix.size() - 2);
+			std::istringstream	iss(list);
+			std::string			token;
+			while (iss >> token) {
+				CHECK_TRUE(seenEntries.insert(token).second); // no duplicates
+			}
+		}
+		else if (wire.find(" 366 ") != std::string::npos) {
+			++count366;
+			UNSIGNED_LONGS_EQUAL(sender->sent.size() - 1, i); // 366 is last
+		}
+		else {
+			FAIL("Unexpected reply line in NAMES output");
+		}
+	}
+
+	CHECK_TRUE(count353 >= 2);
+	UNSIGNED_LONGS_EQUAL(1, count366);
+	UNSIGNED_LONGS_EQUAL(60, seenEntries.size());
+	CHECK_TRUE(seenEntries.count("@user00000") == 1);
+	CHECK_TRUE(seenEntries.count("@user00015") == 1);
+	CHECK_TRUE(seenEntries.count("@user00030") == 1);
+	CHECK_TRUE(seenEntries.count("@user00045") == 1);
+	CHECK_TRUE(seenEntries.count("user00059") == 1);
+
+	// 2) 61st user JOINing #42Gyeongsan also receives split 353 lines <= 512B + single 366.
+	Client&	latecomer = createRegisteredClient(80, "latecomer");
+	sender->sent.clear();
+	execLine(latecomer, "JOIN #42Gyeongsan");
+
+	std::size_t				join353 = 0;
+	std::size_t				join366 = 0;
+	std::set<std::string>	joinSeen;
+	const std::string		joinPrefix = ":irc.ft.42 353 latecomer = #42Gyeongsan :";
+
+	for (std::size_t i = 0; i < sender->sent.size(); ++i) {
+		if (sender->sent[i].fd != 80)
+			continue;
+		const std::string&	wire = sender->sent[i].data;
+		CHECK_TRUE(wire.size() <= 512);
+		STRCMP_EQUAL("\r\n", wire.substr(wire.size() - 2).c_str());
+
+		if (wire.find(" 353 ") != std::string::npos) {
+			++join353;
+			UNSIGNED_LONGS_EQUAL(0, wire.find(joinPrefix));
+			std::string			list = wire.substr(joinPrefix.size(),
+												   wire.size() - joinPrefix.size() - 2);
+			std::istringstream	iss(list);
+			std::string			token;
+			while (iss >> token) {
+				CHECK_TRUE(joinSeen.insert(token).second);
+			}
+		}
+		else if (wire.find(" 366 ") != std::string::npos) {
+			++join366;
+		}
+	}
+
+	CHECK_TRUE(join353 >= 2);
+	UNSIGNED_LONGS_EQUAL(1, join366);
+	UNSIGNED_LONGS_EQUAL(61, joinSeen.size());
+	CHECK_TRUE(joinSeen.count("@user00000") == 1);
+	CHECK_TRUE(joinSeen.count("latecomer") == 1);
 }

@@ -129,3 +129,95 @@ TEST(ReplyBuilder, BuildErrorFormatsClosingLinkMessage)
 		"ERROR :Closing Link: localhost (Client exited)\r\n",
 		builder.buildError("Closing Link: localhost (Client exited)").c_str());
 }
+
+static bool	isValidUtf8Sequence(const std::string& str)
+{
+	std::size_t	i = 0;
+
+	while (i < str.size()) {
+		unsigned char	c = static_cast<unsigned char>(str[i]);
+		std::size_t		len = 1;
+
+		if (c < 0x80)
+			len = 1;
+		else if ((c & 0xE0) == 0xC0)
+			len = 2;
+		else if ((c & 0xF0) == 0xE0)
+			len = 3;
+		else if ((c & 0xF8) == 0xF0)
+			len = 4;
+		else
+			return (false);
+
+		if (i + len > str.size())
+			return (false);
+		for (std::size_t j = 1; j < len; ++j) {
+			if ((static_cast<unsigned char>(str[i + j]) & 0xC0) != 0x80)
+				return (false);
+		}
+		i += len;
+	}
+	return (true);
+}
+
+/**
+ * RFC 2812 2.3 — Outbound 512-Byte Cap & UTF-8 Boundary Safety (IRC-70)
+ */
+
+TEST(ReplyBuilder, CapsOutboundLinesAt512BytesWithoutSplittingUtf8)
+{
+	const ReplyBuilder			builder("irc.ft.42");
+	std::vector<std::string>	params(1, "#42Gyeongsan");
+	// ":alice!u@h PRIVMSG #42Gyeongsan :" (33 bytes) + "\r\n" (2 bytes) = 35 bytes overhead.
+	const std::size_t			overhead = 35;
+
+	// Exact 511B and 512B lines remain completely intact.
+	std::string	line511 = builder.buildEvent("alice!u@h", "PRIVMSG", params,
+											 std::string(511 - overhead, 'a'));
+	UNSIGNED_LONGS_EQUAL(511, line511.size());
+	STRCMP_EQUAL("\r\n", line511.substr(line511.size() - 2).c_str());
+
+	std::string	line512 = builder.buildEvent("alice!u@h", "PRIVMSG", params,
+											 std::string(512 - overhead, 'b'));
+	UNSIGNED_LONGS_EQUAL(512, line512.size());
+	STRCMP_EQUAL("\r\n", line512.substr(line512.size() - 2).c_str());
+
+	// 513B+ ASCII payload is capped at exact 512 bytes ending with CRLF.
+	std::string	lineOver = builder.buildEvent("alice!u@h", "PRIVMSG", params,
+											  std::string(600, 'c'));
+	UNSIGNED_LONGS_EQUAL(512, lineOver.size());
+	STRCMP_EQUAL("\r\n", lineOver.substr(lineOver.size() - 2).c_str());
+
+	// 3-byte UTF-8 Korean ('가' = 0xEA 0xB0 0x80) crossing byte 510 at all offsets.
+	const std::string	ga("\xEA\xB0\x80");
+	for (std::size_t pad = 0; pad < 3; ++pad) {
+		std::string	text(pad, 'x');
+		while (text.size() < 520)
+			text += ga;
+		std::string	utf8Line = builder.buildEvent("alice!u@h", "PRIVMSG", params, text);
+
+		CHECK_TRUE(utf8Line.size() <= 512);
+		CHECK_TRUE(utf8Line.size() >= 510);
+		STRCMP_EQUAL("\r\n", utf8Line.substr(utf8Line.size() - 2).c_str());
+		CHECK_TRUE(isValidUtf8Sequence(utf8Line));
+	}
+
+	// 4-byte UTF-8 emoji ('😀' = 0xF0 0x9F 0x98 0x80) crossing byte 510 at all offsets.
+	const std::string	emoji("\xF0\x9F\x98\x80");
+	for (std::size_t pad = 0; pad < 4; ++pad) {
+		std::string	text(pad, 'y');
+		while (text.size() < 520)
+			text += emoji;
+		std::string	emojiLine = builder.buildEvent("alice!u@h", "PRIVMSG", params, text);
+
+		CHECK_TRUE(emojiLine.size() <= 512);
+		CHECK_TRUE(emojiLine.size() >= 509);
+		STRCMP_EQUAL("\r\n", emojiLine.substr(emojiLine.size() - 2).c_str());
+		CHECK_TRUE(isValidUtf8Sequence(emojiLine));
+	}
+
+	// buildError() also enforces the 512-byte wire cap.
+	std::string	errLine = builder.buildError(std::string(600, 'e'));
+	UNSIGNED_LONGS_EQUAL(512, errLine.size());
+	STRCMP_EQUAL("\r\n", errLine.substr(errLine.size() - 2).c_str());
+}

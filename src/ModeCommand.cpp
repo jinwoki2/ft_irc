@@ -8,6 +8,7 @@
 #include "ClientRegistry.hpp"
 #include "CommandContext.hpp"
 #include "IModeHandler.hpp"
+#include "ISender.hpp"
 #include "IrcCaseMapping.hpp"
 #include "Message.hpp"
 #include "ModeHandlers.hpp"
@@ -96,17 +97,10 @@ ModeCommand::~ModeCommand(void)
 //	UserMode  
 /* ------------------------------------------------------------------------- */
 
-static bool	hasNonSignChar(const std::string& modeStr)
-{
-	for (std::size_t i = 0; i < modeStr.size(); ++i) {
-		if (modeStr[i] != '+' && modeStr[i] != '-')
-			return (true);
-	}
-	return (false);
-}
-
+// RFC 2812 3.1.5: Irssi automatically sends `MODE <nick> +i` (invisible) on connect.
+// Support +i/-i cleanly and emit 501 at most once for any unsupported user mode flag.
 void	ModeCommand::executeUserMode(CommandContext& ctx,
-									 const Client& client,
+									 Client& client,
 									 const Message& msg) const
 {
 	const std::string&	targetName = msg.getParam(0);
@@ -122,11 +116,36 @@ void	ModeCommand::executeUserMode(CommandContext& ctx,
 		return ;
 	}
 	if (msg.paramCount() == 1) {
-		std::vector<std::string>	params(1, "+");
+		std::vector<std::string>	params(1, client.isInvisible() ? "+i" : "+");
 		ctx.sendNumeric(client, RPL_UMODEIS, params, "");
 		return ;
 	}
-	if (hasNonSignChar(msg.getParam(1)))
+
+	const std::string&	modeStr = msg.getParam(1);
+	bool				initialInvisible = client.isInvisible();
+	bool				adding = true;
+	bool				unknownFound = false;
+
+	for (std::size_t i = 0; i < modeStr.size(); ++i) {
+		char	c = modeStr[i];
+		if (c == '+' || c == '-') {
+			adding = (c == '+');
+			continue;
+		}
+		if (c == 'i')
+			client.setInvisible(adding);
+		else
+			unknownFound = true;
+	}
+
+	if (client.isInvisible() != initialInvisible) {
+		std::vector<std::string>	params(1, client.getNickname());
+		std::string					applied = client.isInvisible() ? "+i" : "-i";
+		ctx.sender.send(
+			client.getFd(),
+			ctx.replyBuilder.buildEvent(client.getPrefix(), "MODE", params, applied));
+	}
+	if (unknownFound)
 		ctx.sendNumeric(client, ERR_UMODEUNKNOWNFLAG, "Unknown MODE flag");
 }
 

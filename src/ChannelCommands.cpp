@@ -37,9 +37,27 @@ static std::vector<std::string>	splitComma(const std::string& str)
 //	NAMES Replies (353 RPL_NAMREPLY / 366 RPL_ENDOFNAMES)
 /* ------------------------------------------------------------------------- */
 
-static std::string	buildMemberList(const CommandContext& ctx, const Channel& chan)
+// RFC 2812 5.1 (353 RPL_NAMREPLY) & 2.3 (512-byte wire limit):
+// "=" denotes a public channel (vs. "*" private / "@" secret).
+// Splits long member lists across multiple 353 replies so every line stays <= 512 bytes
+// without dropping nicknames or splitting '@' operator prefixes.
+static void	sendNamReply(const CommandContext& ctx,
+						 const Client& client,
+						 const Channel& chan)
 {
-	std::string				names;
+	std::string	targetNick = client.getNickname().empty() ? "*" : client.getNickname();
+	// ":<server> 353 <targetNick> = <chanName> :<names>\r\n" -> 13 fixed framing bytes
+	const std::size_t	headerLen = 13 + ctx.serverName.size()
+									+ targetNick.size() + chan.getName().size();
+	const std::size_t	maxListLen = (headerLen < 512) ? (512 - headerLen) : 0;
+
+	std::vector<std::string>	params;
+	params.reserve(2);
+	params.push_back("=");
+	params.push_back(chan.getName());
+
+	std::string				batch;
+	bool					sentAny = false;
 	const std::set<int>&	members = chan.getMembers();
 
 	for (std::set<int>::const_iterator it = members.begin();
@@ -48,26 +66,23 @@ static std::string	buildMemberList(const CommandContext& ctx, const Channel& cha
 		Client*	member = ctx.clients.findByFd(*it);
 		if (member == NULL)
 			continue;
-		if (!names.empty())
-			names += ' ';
-		if (chan.isOperator(*it))
-			names += '@';
-		names += member->getNickname();
+
+		std::string	entry = chan.isOperator(*it)
+							? ("@" + member->getNickname())
+							: member->getNickname();
+		std::size_t	needed = batch.empty() ? entry.size() : (1 + entry.size());
+
+		if (!batch.empty() && batch.size() + needed > maxListLen) {
+			ctx.sendNumeric(client, RPL_NAMREPLY, params, batch);
+			batch.clear();
+			sentAny = true;
+		}
+		if (!batch.empty())
+			batch += ' ';
+		batch += entry;
 	}
-	return (names);
-}
-
-// RFC 2812 5.1 (353 RPL_NAMREPLY): "=" denotes a public channel (vs. "*" private / "@" secret).
-static void	sendNamReply(const CommandContext& ctx,
-						 const Client& client,
-						 const Channel& chan)
-{
-	std::vector<std::string>	params;
-
-	params.reserve(2);
-	params.push_back("=");
-	params.push_back(chan.getName());
-	ctx.sendNumeric(client, RPL_NAMREPLY, params, buildMemberList(ctx, chan));
+	if (!batch.empty() || !sentAny)
+		ctx.sendNumeric(client, RPL_NAMREPLY, params, batch);
 }
 
 // RFC 2812 5.1 (366 RPL_ENDOFNAMES): marks end of 353 list (target is "*" for no-arg NAMES).

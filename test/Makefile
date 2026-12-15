@@ -16,6 +16,7 @@ TEST_SRCS	= AllTest.cpp \
 			  SmokeTest.cpp \
 			  TestDoublesTest.cpp \
 			  SystemClockTest.cpp \
+			  ServerPartTest.cpp \
 			  IrcCaseMappingTest.cpp \
 			  MessageTest.cpp \
 			  MessageParserTest.cpp \
@@ -33,6 +34,8 @@ TEST_SRCS	= AllTest.cpp \
 			  IrcProtocolE2ETest.cpp
 
 PROD_SRCS	= $(PROD_SRCDIR)/SystemClock.cpp \
+			  $(PROD_SRCDIR)/Connection.cpp \
+			  $(PROD_SRCDIR)/Server.cpp \
 			  $(PROD_SRCDIR)/IrcCaseMapping.cpp \
 			  $(PROD_SRCDIR)/Message.cpp \
 			  $(PROD_SRCDIR)/MessageParser.cpp \
@@ -72,6 +75,10 @@ $(OBJDIR)/src_%.o: ../src/%.cpp
 run: $(NAME)
 	./$(NAME) -v
 
+integration:
+	$(MAKE) -C ..
+	python3 integration_test.py
+
 clean:
 	rm -rf $(OBJDIR)
 
@@ -82,4 +89,4 @@ re: fclean all
 
 -include $(DEPS)
 
-.PHONY: all run clean fclean re
+.PHONY: all run integration clean fclean re

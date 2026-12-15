@@ -8,17 +8,36 @@
 #include <cerrno>
 #include <iostream>
 #include <utility>
-#include <csignal>
+#include <signal.h>
 
 #include "Server.hpp"
 #include "IProtocol.hpp"
 
 namespace
 {
-    volatile std::sig_atomic_t g_stopRequested = 0;
+    volatile sig_atomic_t g_stopRequested = 0;
 
     void handleStopSignal(int) {
         g_stopRequested = 1;
+    }
+
+    bool installSignal(int signum, void (*handler)(int)) {
+        struct sigaction sa;
+        std::memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = handler;
+        if (sigemptyset(&sa.sa_mask) == -1)
+            return false;
+        sa.sa_flags = 0;
+        return sigaction(signum, &sa, NULL) == 0;
+    }
+
+    void setupSignals() {
+        g_stopRequested = 0;
+        if (!installSignal(SIGPIPE, SIG_IGN)
+            || !installSignal(SIGINT, handleStopSignal)
+            || !installSignal(SIGTERM, handleStopSignal)
+            || !installSignal(SIGQUIT, handleStopSignal))
+            throw std::runtime_error("Signal setup failed");
     }
 }
 
@@ -43,27 +62,24 @@ void Server::acceptConnection() {
 
     int clientFd = accept(_listenFd, reinterpret_cast<struct sockaddr *>(&clientAddr), &addrLen);
 
-    if (clientFd == -1) {
-        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK || errno == ECONNABORTED)
-            return;
+    if (clientFd == -1)
         throw std::runtime_error("accept() failed");
-    }
 
     if (fcntl(clientFd, F_SETFL, O_NONBLOCK) == -1) {
         ::close(clientFd);
         throw std::runtime_error("Client fcntl() failed");
     }
 
-    const char* ip = inet_ntoa(clientAddr.sin_addr);
-    std::string host = (ip != NULL && ip[0] != '\0') ? ip : "localhost";
-
-    struct pollfd clientPoll;
-
-    clientPoll.fd = clientFd;
-    clientPoll.events = POLLIN;
-    clientPoll.revents = 0;
-
     try {
+        const char* ip = inet_ntoa(clientAddr.sin_addr);
+        std::string host = (ip != NULL && ip[0] != '\0') ? ip : "localhost";
+
+        struct pollfd clientPoll;
+
+        clientPoll.fd = clientFd;
+        clientPoll.events = POLLIN;
+        clientPoll.revents = 0;
+
         _pollFds.reserve(_pollFds.size() + 1);
         _connections.insert(std::make_pair(clientFd, Connection(clientFd, host)));
         _protocol.onConnect(clientFd, host);
@@ -102,54 +118,24 @@ bool Server::handleRead(int fd) {
         return false;
     }
 
-    std::string& recvBuffer = conn.getRecvBuffer();
-    recvBuffer.append(buffer, static_cast<std::size_t>(received));
+    try {
+        conn.getRecvBuffer().append(buffer, static_cast<std::size_t>(received));
 
-    // Option A framing: accept both RFC `\r\n` and `nc` `\n`; discard >510-byte
-    // payload lines safely until the next `\n` to prevent framing desync.
-    while (true) {
-        std::size_t nl = recvBuffer.find('\n');
-
-        if (conn.isDiscardingLine()) {
-            if (nl == std::string::npos) {
-                recvBuffer.clear();
-                break;
-            }
-            recvBuffer.erase(0, nl + 1);
-            conn.setDiscardingLine(false);
-            continue;
-        }
-
-        if (nl == std::string::npos) {
-            if (recvBuffer.size() > 511) {
-                recvBuffer.clear();
-                conn.setDiscardingLine(true);
-            }
-            break;
-        }
-
-        std::size_t lineLen = (nl > 0 && recvBuffer[nl - 1] == '\r') ? nl - 1 : nl;
-        if (lineLen > 510) {
-            recvBuffer.erase(0, nl + 1);
-            continue;
-        }
-
-        std::string line = recvBuffer.substr(0, lineLen);
-        recvBuffer.erase(0, nl + 1);
-
-        if (!line.empty()) {
-            try {
+        std::string line;
+        while (conn.extractLine(line)) {
+            if (!line.empty()) {
                 _protocol.onMessage(fd, line);
-            }
-            catch (const std::exception&) {
-                disconnectClient(fd);
-                return false;
-            }
-            if (conn.isClosingAfterFlush()) {
-                recvBuffer.clear();
-                return true;
+
+                if (conn.isClosingAfterFlush()) {
+                    conn.getRecvBuffer().clear();
+                    return true;
+                }
             }
         }
+    }
+    catch (const std::exception&) {
+        disconnectClient(fd);
+        return false;
     }
 
     return true;
@@ -176,6 +162,9 @@ bool Server::handleWrite(int fd) {
 
     if (!sendBuffer.empty())
         return true;
+
+    if (sendBuffer.capacity() > 1024 * 1024)
+        std::string().swap(sendBuffer);
 
     for (std::size_t i = 1; i < _pollFds.size(); i++) {
         if (_pollFds[i].fd == fd) {
@@ -217,12 +206,7 @@ void Server::disconnectClient(int fd) {
 }
 
 void Server::run() {
-    g_stopRequested = 0;
-    if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR
-        || std::signal(SIGINT, handleStopSignal) == SIG_ERR
-        || std::signal(SIGTERM, handleStopSignal) == SIG_ERR
-        || std::signal(SIGQUIT, handleStopSignal) == SIG_ERR)
-        throw std::runtime_error("Signal setup failed");
+    setupSignals();
 
     _listenFd = socket(AF_INET, SOCK_STREAM, 0);
 
@@ -293,15 +277,18 @@ void Server::run() {
                 disconnectClient(fd);
                 continue;
             }
-            else if (revents & POLLIN) {
+
+            if (revents & POLLIN) {
                 if (!handleRead(fd))
                     continue;
             }
-            else if (revents & POLLOUT) {
+
+            if (revents & POLLOUT) {
                 if (!handleWrite(fd))
                     continue;
             }
-            else if (revents & POLLHUP) {
+
+            if ((revents & POLLHUP) && !(revents & (POLLIN | POLLOUT))) {
                 disconnectClient(fd);
                 continue;
             }

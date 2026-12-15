@@ -1,4 +1,110 @@
+*This project has been created as part of the 42 curriculum by myseo, jinwoki2, kkeum.*
+
 # ft_irc
+
+## Description
+
+**ft_irc** is a non-blocking, single-threaded **Internet Relay Chat (IRC) server** written in strict **C++98** (`-Wall -Wextra -Werror -std=c++98`), compliant with RFC 2812 and verified against **Irssi** as the reference IRC client.
+
+### Key Features
+- **Single-`poll()` Non-Blocking I/O**: Handles multiple simultaneous TCP clients without forking or blocking, using `fcntl(fd, F_SETFL, O_NONBLOCK)` and strictly one I/O operation per `poll()` readiness event.
+- **Clean Architecture & OS Isolation**:
+  - **Part A (Network / OS Layer)**: `Server`, `Connection`, and `SystemClock` manage TCP sockets, `poll()` multiplexing, line framing (`\r\n` and bare `\n`, partial `recv`/`send`, oversized-line protection), Flush-then-Close (`QUIT`), and `sigaction`-based graceful shutdown (`SIGINT`/`SIGTERM`/`SIGQUIT`).
+  - **Part B (Protocol / Domain Layer)**: `IrcProtocol`, `MessageParser`, `ClientRegistry`, `ChannelRegistry`, `ReplyBuilder`, `CommandDispatcher`, 16 IRC command classes, and 5 `IModeHandler` strategy classes — completely isolated from OS headers and `std::time()` behind `ISender`, `IClock`, and `IProtocol` pure interfaces.
+  - **Composition Root**: `IrcServer` composes `SystemClock`, `IrcProtocol`, and `Server`.
+- **Supported Commands (16)**:
+  - Session & registration: `PASS`, `NICK`, `USER`, `CAP` (`LS`/`LIST`/`REQ`/`END`), `PING`, `PONG`, `QUIT`
+  - Channel operations: `JOIN` (multi-channel, positional keys, `JOIN 0`), `PART`, `NAMES`
+  - Messaging: `PRIVMSG`, `NOTICE` (RFC 2812 §3.3.2 strict error suppression)
+  - Operator & mode control: `TOPIC`, `INVITE`, `KICK`, `MODE` (`+i`, `+t`, `+k`, `+o`, `+l`, Irssi `MODE #chan b` → `368`, and user `MODE <nick> +i/-i` → `221`)
+
+---
+
+## Instructions
+
+### Compilation
+```bash
+make        # builds ./ircserv
+make re     # clean rebuild
+make clean  # removes object and dependency files
+make fclean # removes objects, dependencies, and ./ircserv
+```
+
+### Running the Server
+```bash
+./ircserv <port> <password>
+# Example:
+./ircserv 6667 secret
+```
+Press `Ctrl+C` (`SIGINT`), `Ctrl+\` (`SIGQUIT`), or send `SIGTERM` to shut down cleanly and release all heap memory and file descriptors.
+
+### Connecting with the Reference Client (Irssi)
+```bash
+irssi -c 127.0.0.1 -p 6667 -w secret -n alice
+```
+Inside Irssi:
+```irc
+/join #42Gyeongsan
+/topic Welcome to 42Gyeongsan
+/mode #42Gyeongsan +itkl key123 5
+/invite bob #42Gyeongsan
+/kick #42Gyeongsan bob reason
+/quit bye
+```
+
+### Connecting with `nc` (Partial Command Test)
+```bash
+nc -C 127.0.0.1 6667
+PA<Ctrl+D>SS secret
+NI<Ctrl+D>CK alice
+US<Ctrl+D>ER alice 0 * :Alice
+JOIN #42Gyeongsan
+```
+
+### Running Automated Tests & Valgrind
+```bash
+# CppUTest unit & domain E2E suite (requires CPPUTEST_HOME)
+make -C test run
+
+# Python TCP network integration & load test suite (stdlib only)
+make -C test integration
+# or directly:
+python3 test/integration_test.py
+
+# Memory & file descriptor leak verification
+valgrind --leak-check=full --show-leak-kinds=all --track-fds=yes ./ircserv 6667 secret
+```
+
+---
+
+## Resources
+
+### References
+#### website
+- [RFC 2812 — Internet Relay Chat: Client Protocol](https://datatracker.ietf.org/doc/html/rfc2812)
+- [RFC 1459 — Internet Relay Chat Protocol](https://datatracker.ietf.org/doc/html/rfc1459)
+- [Modern IRC Client Protocol Specification](https://modern.ircdocs.horse/)
+- [Irssi Official Documentation](https://irssi.org/documentation/)
+- [CppUTest Unit Testing Framework](https://cpputest.github.io/)
+- [Socket Communication and IRC](https://velog.io/@tamagoyakii/42%EC%84%9C%EC%9A%B8-%EC%86%8C%EC%BC%93-%ED%86%B5%EC%8B%A0%EA%B3%BC-IRC)
+- [ft_irc](https://velog.io/@zinnnn/5.ftirc)
+
+#### book
+- James W. Grenning, *Test-Driven Development for Embedded C* (ZOMBIES Test Lists, Humble Object, and Test Double isolation patterns)
+- Yoon Sung-woo, *Passionate C++ Programming* (윤성우 저, 윤성우의 열혈 C++, 2010, 오렌지미디어)
+- Yoon Sung-woo, *Passionate TCP/IP Socket Programming* (윤성우 저, 윤성우의 열혈 TCP/IP 소켓 프로그래밍, 2010, 오렌지미디어)
+- Lu Xiaofeng, *The Secret Behind the Computer* (루 샤오펑 저, 컴퓨터 밑바닥의 비밀, 2024, 김진호 역, 길벗)
+
+
+### Use of AI
+AI coding assistants were used as pair-programming and review aids throughout the project for:
+- **Design & RFC Verification**: Cross-checking RFC 2812 ABNF syntax, numeric reply edge cases, and Irssi compatibility details (`CAP`, `341`, `368`, user `+i`).
+- **TDD & Test Suite Authoring**: Drafting ZOMBIES test lists, CppUTest unit/OOM tests (`test/*Test.cpp`), and the Python TCP network integration suite (`test/integration_test.py`).
+- **Implementation & Code Review**: Co-implementing Part B domain/command modules (`src/Channel*.cpp`, `src/MessagingCommands.cpp`, `src/OperatorCommands.cpp`, `src/Mode*.cpp`, `src/IrcProtocol.cpp`), reviewing Part A/B integration boundaries (`src/Server.cpp`, `src/Connection.cpp`, `src/IrcServer.cpp`), and organizing documentation.
+
+All design decisions, code changes, manual Irssi/nc QA sessions, Valgrind checks, and final reviews were verified and owned by the team.
+
+---
 
 ## Design Notes
 
