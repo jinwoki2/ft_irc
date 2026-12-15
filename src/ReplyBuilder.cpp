@@ -25,13 +25,13 @@ static const std::size_t	MAX_IRC_PAYLOAD = 510; // 510 bytes + "\r\n" == 512 byt
 
 static std::size_t	utf8CharLen(unsigned char lead)
 {
-	if (lead < 0x80)
+	if (lead < 0x80)				// 0xxxxxxx: 1-byte ASCII
 		return (1);
-	if ((lead & 0xE0) == 0xC0)
+	if ((lead & 0xE0) == 0xC0)		// 110xxxxx (mask 1110 0000 == 1100 0000): 2-byte UTF-8
 		return (2);
-	if ((lead & 0xF0) == 0xE0)
+	if ((lead & 0xF0) == 0xE0)		// 1110xxxx (mask 1111 0000 == 1110 0000): 3-byte UTF-8 (e.g. Hangul)
 		return (3);
-	if ((lead & 0xF8) == 0xF0)
+	if ((lead & 0xF8) == 0xF0)		// 11110xxx (mask 1111 1000 == 1111 0000): 4-byte UTF-8 (e.g. emoji)
 		return (4);
 	return (1);
 }
@@ -44,6 +44,7 @@ static std::size_t	utf8SafeTruncateLen(const std::string& payload, std::size_t m
 		return (payload.size());
 
 	std::size_t	cut = maxBytes;
+	// Step back over UTF-8 continuation bytes: 10xxxxxx (mask 1100 0000 == 1000 0000).
 	while (cut > 0 && (static_cast<unsigned char>(payload[cut]) & 0xC0) == 0x80)
 		--cut;
 
