@@ -1,4 +1,4 @@
-.vscode/
+.vscode/mcp_*
 objs/
 __pycache__/
 run_tests
